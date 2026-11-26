@@ -204,9 +204,10 @@ const FIELDS=[
  ['tuan','Tuần',['tuan']],
  ['ktth','Tiết không thực hiện',['khong thuc hien','tiet khong thuc hien']],
  ['ref','Tuần tham chiếu (TKB)',['tham chieu','tuan tham chieu']],
+ ['gvcnten','Tên GVCN của lớp',['giao vien chu nhiem','ten gvcn']],
 ];
 const FL=Object.fromEntries(FIELDS.map(f=>[f[0],f]));
-const ORDER=['ref','ktth','phecn','tuan','ppct','vangP','vangK','phe','ky','xeploai','nhanxet','tenbai','diem','vang','buoi','tiet','mon','gv','lop','ngay'];
+const ORDER=['gvcnten','ref','ktth','phecn','tuan','ppct','vangP','vangK','phe','ky','xeploai','nhanxet','tenbai','diem','vang','buoi','tiet','mon','gv','lop','ngay'];
 function matchField(h,used){const p=' '+norm(h)+' ';if(p.trim()==='')return null;
   for(const id of ORDER){if(used&&used[id]!=null)continue;if(FL[id][2].some(k=>p.includes(' '+k+' ')))return id}return null}
 function headerScore(row){let n=0;row.forEach(c=>{if(typeof c==='string'&&c.trim().length<60&&matchField(c))n++});return n}
@@ -358,7 +359,7 @@ function loaiOf(d){return d>=S.tot?'Tốt':d>=S.kha?'Khá':d>=S.tb?'Đạt':'Y�
 const LYDO_TRU=/\b(chua|khong|con|mot so|1 so|vai|it|thieu|quen|noi chuyen|trat tu|on ao|lam viec rieng|lam rieng|dua|gion|lo la|luoi|ngu gat|ngu|tre|muon|tru|nhac nho|nhac|vi pham|phe binh|can (co gang|chu y|tap trung|nghiem tuc|khac phuc|chuan bi|hoc)|thu dong|tram|mat tap trung|xao nhang|an qua|danh nhau|cai nhau|vo le|hon lao|hoc yeu|con yeu|yeu kem|kem|han che|choc pha|pha phach|pha roi|kiem diem|canh cao|ue oai|ghi ten|bi phat|lam cham|cham chap|cham tre|chay nhay|xin ra ngoai|tu y|bo ra|quay cop|copy|chep bai ban|mat ve sinh|khong nghiem|thieu nghiem tuc|chu quan|so sai|cau tha|dien thoai|ngoi khong dung)\b|\b\d+\s*(em|hs|hoc sinh|ban)\b/;
 function normLoai(s){const n=norm(s);if(!n)return '';if(/^(tot|t|a|gioi)$/.test(n))return 'Tốt';if(/^(kha|k|b)$/.test(n))return 'Khá';if(/^(tb|trung binh|c|dat)$/.test(n))return 'Đạt';if(/^(yeu|y|d|kem|chua dat)$/.test(n))return 'Yếu';return s}
 
-function buildRecords(){const recs=[],phe={},pheSeen={},cn={},cnSeen={},ktth={};let idx=0;
+function buildRecords(){const recs=[],phe={},pheSeen={},cn={},cnSeen={},ktth={},cnTxt={},gvcnTen={};let idx=0;
   TABLES.forEach(t=>{const c=colsFor(t);const g=(row,f)=>c[f]!=null?row[c[f]]:'';let lop='',dayRaw='',buoi='',tuan='';
     for(let r=t.start;r<t.aoa.length;r++){const row=t.aoa[r];if(!row||row.every(isBlank))continue;
       if(row.filter((v,i)=>!isBlank(v)&&norm(v)===norm(t.labels[i])).length>=3)continue; // dòng tiêu đề lặp lại
@@ -369,7 +370,8 @@ function buildRecords(){const recs=[],phe={},pheSeen={},cn={},cnSeen={},ktth={};
       const L=(lop||t.lopHint||t.name).toUpperCase();const day=parseDay(dayRaw);const wk=tuan?'tuần '+tuan:weekOf(day);
       const filled=v=>!isBlank(String(v??'').replace(/[.…_\-]/g,''));const isRef=filled(g(row,'ref'));
       if(!isRef&&c.phe!=null){const key=L+'|'+wk;pheSeen[key]=1;if(filled(g(row,'phe')))phe[key]=1}
-      if(!isRef&&c.phecn!=null){const key=L+'|'+wk;cnSeen[key]=1;if(filled(g(row,'phecn')))cn[key]=1}
+      if(!isRef&&c.phecn!=null){const key=L+'|'+wk;cnSeen[key]=1;if(filled(g(row,'phecn'))){cn[key]=1;cnTxt[key]=String(g(row,'phecn')).trim()}}
+      if(c.gvcnten!=null&&!isBlank(g(row,'gvcnten')))gvcnTen[L]=String(g(row,'gvcnten')).trim();
       if(!isRef&&c.ktth!=null&&!isBlank(g(row,'ktth')))ktth[L+'|'+wk]=String(g(row,'ktth')).trim();
       let diemV=g(row,'diem'),loaiV=g(row,'xeploai');const sp=String(c.diem==null?loaiV:diemV).match(/^\s*([\d.,]+)\s*\/\s*(.*)$/);
       if(sp){diemV=sp[1];loaiV=sp[2]}
@@ -382,7 +384,7 @@ function buildRecords(){const recs=[],phe={},pheSeen={},cn={},cnSeen={},ktth={};
         hasPK:c.vangP!=null||c.vangK!=null,hasPpct:c.ppct!=null,nx:String(g(row,'nhanxet')??'').trim(),diemRaw:diemV,loai:String(loaiV??'').trim(),
         gv:String(g(row,'gv')||g(row,'ky')||'').trim(),ky:g(row,'ky'),hasKy:c.ky!=null,hasLoai:c.xeploai!=null,hasDiem:c.diem!=null||!!sp,hasNx:c.nhanxet!=null,hasVang:c.vang!=null||c.vangP!=null||c.vangK!=null,
         empty:!mon&&!ten,ref:isRef,tuanNum:tuan?+tuan:null})}});
-  return {recs,phe,pheSeen,cn,cnSeen,ktth}}
+  return {recs,phe,pheSeen,cn,cnSeen,ktth,cnTxt,gvcnTen}}
 
 /* ================= kiểm tra ================= */
 function sim(a,b){const bg=s=>{s=String(s).toLowerCase().replace(/\s+/g,' ').trim();const m=new Map();for(let i=0;i<s.length-1;i++){const k=s.substr(i,2);m.set(k,(m.get(k)||0)+1)}return [m,Math.max(s.length-1,0)]};
@@ -410,7 +412,7 @@ const isNgoaiPpct=t=>/\b(cung co|bo sung)\b.*\bkien thuc\b|\bmore exercises?\b|\
 const tuanLb=w=>w?String(w).replace(/^tuần/,'Tuần'):'';
 const TYPES={tiet:'Thiếu tiết',tenbai:'Tên bài',nx:'Nhận xét',ct:'Chính tả',phe:'Phê sổ / ký',vang:'HS vắng',diem:'Điểm / xếp loại'};
 function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp sổ đầu bài trước nhé.');return}
-  const B=buildRecords();const ALL=B.recs,recs=ALL.filter(r=>!r.ref),{phe,pheSeen,cn,cnSeen,ktth}=B;ISSUES=[];
+  const B=buildRecords();const ALL=B.recs,recs=ALL.filter(r=>!r.ref),{phe,pheSeen,cn,cnSeen,ktth,cnTxt,gvcnTen}=B;ISSUES=[];
   const add=(r,type,lv,msg)=>ISSUES.push({lop:r.lop,tuan:tuanLb(r.wk),ngay:r.day?r.day.label:'',tiet:r.tiet??'',mon:r.mon||'',gv:r.gv||'',type,lv,msg,src:r.src,rowNo:r.rowNo,sortD:r.day&&r.day.date?r.day.date.getTime():0,idx:r.idx??0});
   const usePpct=Object.keys(PPCT).length>0;
   TEN_HS=new Set();ALL.forEach(r=>String(r.vangRaw??'').replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'').split(/[,;\n]/).forEach(n=>
@@ -553,6 +555,34 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   const lopTen=lop=>(ALL.find(r=>bo(r.lop)===bo(lop))||{}).lop||lop;
   KYSO.forEach(k=>ISSUES.push({lop:lopTen(k.lop),tuan:'Tuần '+k.tuan,ngay:'',tiet:'',mon:k.mon||'',gv:k.gv||(k.vaitro==='GVCN'?gvcnOf(k.lop):''),type:'phe',lv:'err',
     msg:k.vaitro==='GVBM'?`Chưa ký số sổ đầu bài tuần ${k.tuan} (môn ${k.mon})`:k.vaitro==='GVCN'?`GVCN chưa ký số sổ đầu bài tuần ${k.tuan} (GVBM đã ký đủ)`:`BGH chưa ký số sổ đầu bài tuần ${k.tuan}`,sortD:0,idx:-1}));
+  // GVCN: tiết Sinh hoạt lớp (đối chiếu TKB), môn phải chọn "HĐTN, hướng nghiệp (Sinh hoạt lớp)", chính tả phần phê GVCN
+  {const lastW2=s=>{const w=norm(s).split(' ').filter(Boolean);return w.slice(-2).join(' ')};
+   const cungNguoi=(a,b)=>a&&b&&(norm(a)===norm(b)||lastW2(a)===lastW2(b));
+   const laHdtn=m=>/trai nghiem|hdtn/.test(norm(m));
+   const tenCN=lop=>gvcnTen[lop]||'';
+   const thuTxt=wd=>wd===8?'Chủ nhật':'thứ '+wd;
+   const tuans=group(recs.filter(r=>!r.empty&&r.tuanNum!=null),r=>r.lop+'|'+r.tuanNum);
+   tuans.forEach((arr,key)=>{const [lop,ws]=key.split('|');const w=+ws;const cnT=tenCN(lop);const f0=arr[0];
+     const shl=arr.filter(r=>isSinhHoat(r.mon));
+     const issue=(r,lv,msg)=>add(Object.assign({},r||f0,r?{}:{tiet:'',mon:'',ngay:'',day:null},{gv:(r&&r.gv)||cnT||''}),'phe',lv,msg);
+     // theo TKB (nếu thầy cô nạp TKB cho tuần này)
+     const tk=typeof tkbFor==='function'?tkbFor(w):null;const slots=tk?tk.cells.filter(c=>bo(c.cn)===bo(lop)&&/^(sh|shl|shcn)$|sinh hoat/.test(norm(c.sub))):[];
+     slots.forEach(c=>{const wd=c.d+2,buoi=c.s==='C'?'Chiều':'Sáng',tiet=c.p+1;
+       const r=arr.find(x=>x._wd===wd&&x.buoi===buoi&&x.tiet===tiet);
+       if(!r){if(!shl.length)issue(null,'err',`Chưa ghi tiết Sinh hoạt lớp ${thuTxt(wd)} buổi ${buoi.toLowerCase()} tiết ${tiet} (theo TKB từ tuần ${tk.from}${c.t?' – '+c.t:''})`);return}
+       if(isSinhHoat(r.mon))return;
+       if(laHdtn(r.mon))issue(r,'err',`Theo TKB tiết này là Sinh hoạt lớp, nhưng ghi môn “${r.mon}” — GVCN phải chọn môn “Hoạt động trải nghiệm, hướng nghiệp (Sinh hoạt lớp)”`);
+       else issue(r,'warn',`Theo TKB tiết này là Sinh hoạt lớp, nhưng ghi môn “${r.mon}”`)});
+     // không có TKB: tuần học mà chưa thấy tiết Sinh hoạt lớp
+     if(!slots.length&&!shl.length){
+       const hd=arr.filter(r=>laHdtn(r.mon)&&cnT&&cungNguoi(r.gv,cnT));
+       if(hd.length)hd.forEach(r=>issue(r,'err',`GVCN ghi môn “${r.mon}” — nếu đây là tiết Sinh hoạt lớp thì phải chọn môn “Hoạt động trải nghiệm, hướng nghiệp (Sinh hoạt lớp)”; tuần này lớp chưa có tiết Sinh hoạt lớp`));
+       else if(arr.length>=10)issue(null,'warn',`Tuần ${w} chưa thấy tiết Sinh hoạt lớp (môn “Hoạt động trải nghiệm, hướng nghiệp (Sinh hoạt lớp)”)`+(cnT?` — GVCN: ${cnT}`:''))}
+     // tiết Sinh hoạt lớp phải do GVCN ghi
+     if(cnT)shl.forEach(r=>{if(r.gv&&!cungNguoi(r.gv,cnT))issue(r,'warn',`Tiết Sinh hoạt lớp do “${r.gv}” ghi, GVCN của lớp là “${cnT}”`)})});
+   // chính tả phần phê / nhận xét tuần của GVCN
+   if(S.spell)Object.entries(cnTxt).forEach(([k,txt])=>{const [lop,wk]=k.split('|');const m=txt.match(/^([\s\S]*?)\s*\(([^()]*)\)\s*$/);const body=m?m[1]:txt,nguoi=m?m[2]:'';
+     const b=spellCheck(body,true);if(b.length)ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:nguoi||tenCN(lop),type:'ct',lv:'warn',msg:'Phê GVCN: '+b.join(', '),sortD:0,idx:-1})})}
   // phê sổ theo tuần
   Object.keys(pheSeen).forEach(k=>{if(!phe[k]){const [lop,wk]=k.split('|');ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:'',type:'phe',lv:'err',msg:`BGH chưa phê sổ ${wk}`,sortD:0,idx:-1})}});
   Object.keys(cnSeen).forEach(k=>{if(!cn[k]){const [lop,wk]=k.split('|');ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:'',type:'phe',lv:'err',msg:`GVCN chưa nhận xét ${wk}`,sortD:0,idx:-1})}});

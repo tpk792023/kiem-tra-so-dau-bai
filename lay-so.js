@@ -1,7 +1,7 @@
 (function(){
 /* Nút "Lấy sổ đầu bài" chạy trên trang vnEdu: chỉ ĐỌC sổ, không sửa gì. */
 var CS=document.currentScript;var BASE=CS&&CS.src?CS.src.split('lay-so.js')[0]:'https://tpk792023.github.io/kiem-tra-so-dau-bai/';
-var VER='2026-11-15e'; /* đổi số này mỗi lần sửa để khung cũ trên trang được thay bằng khung mới */
+var VER='2026-11-26a'; /* đổi số này mỗi lần sửa để khung cũ trên trang được thay bằng khung mới */
 if(window.__ksdbPanel&&document.body.contains(window.__ksdbPanel)){if(window.__ksdbVer===VER){window.__ksdbPanel.style.display='block';return}window.__ksdbPanel.remove()}
 window.__ksdbVer=VER;
 if(typeof Ext==='undefined'){alert('Thầy cô mở trang vnEdu (Sổ đầu bài → Chi tiết sổ đầu bài) rồi mới bấm nút này.');return}
@@ -41,8 +41,16 @@ async function select(c,id){var f=document.querySelector('form[id$="_frm"] table
   c.setValue(id);c.fireEvent('select',c,[rec]);var t0=Date.now();
   while(Date.now()-t0<30000){await wait(300);var t=document.querySelector('form[id$="_frm"] table.table');if(t&&!t.__old&&t.querySelector('td[tiet]')){await wait(200);return true}}
   return false}
-var H=['Lớp','Tuần','Thứ, ngày','Buổi','Tiết','Môn học','Tiết PPCT','HS vắng','Vắng có phép','Vắng không phép','Tên bài dạy','Nhận xét','Điểm','Xếp loại','Giáo viên','Ký tên','Phê GVCN','Phê BGH','Tiết không thực hiện','Tuần tham chiếu'];
+var H=['Lớp','Tuần','Thứ, ngày','Buổi','Tiết','Môn học','Tiết PPCT','HS vắng','Vắng có phép','Vắng không phép','Tên bài dạy','Nhận xét','Điểm','Xếp loại','Giáo viên','Ký tên','Phê GVCN','Phê BGH','Tiết không thực hiện','Tuần tham chiếu','Giáo viên chủ nhiệm'];
 function count(){return Object.keys(G).length}
+/* tên GVCN từng lớp: danh sách lớp (chu_nhiem_id) + danh sách giáo viên của trường – chỉ đọc */
+var GVCN=window.__ksdbGvcn=window.__ksdbGvcn||{};
+async function layGvcn(){try{if(!window.jQuery||!window.phpviet_nam_hoc)return;var cc=combo('cap'),cap=cc?cc.getValue():2;
+  var gvs=await new Promise(function(res){jQuery.ajax({url:'?call=app.sodaubai.serv.so_dau_bai.getDanhSachGiaoVien',data:{cap_hoc:cap,page:1,start:0,limit:2000},type:'get',dataType:'text',success:function(t){try{res(JSON.parse(t))}catch(e){res([])}},error:function(){res([])}})});
+  var ten={};(gvs.aRoot||gvs||[]).forEach(function(g){ten[String(g.gv_id)]=g.full_name});
+  var ks=cap==1?[1,2,3,4,5]:[6,7,8,9];
+  for(var i=0;i<ks.length;i++){var l=await new Promise(function(res){jQuery.ajax({url:'?call=edu.khoi_hoc.getLopByKhoix&nam_hoc='+phpviet_nam_hoc,data:{khoi:ks[i]},type:'get',dataType:'text',success:function(t){try{res(JSON.parse(t))}catch(e){res([])}},error:function(){res([])}})});
+    (l.data||l||[]).forEach(function(x){if(x&&x.ten&&ten[String(x.chu_nhiem_id)])GVCN[String(x.ten).replace(/\s+/g,'').toUpperCase()]=ten[String(x.chu_nhiem_id)]})}}catch(e){}}
 /* trạng thái ký số (mục Ký số PDF → Danh sách sổ đầu bài), chỉ đọc */
 var KY=window.__ksdbKy=window.__ksdbKy||{};
 function aj(call,p){return new Promise(function(res,rej){if(window.jQuery)jQuery.ajax({url:'?call='+call,data:p,type:'get',dataType:'json',success:res,error:function(x,s,e){rej(s)}});
@@ -62,7 +70,7 @@ async function layKySo(w1,w2,tenLop){var cc=combo('cap'),cap=cc?cc.getValue():2,
       else if(+f.gvcn===1&&+f.bgh!==1)out.push({tuan:w,lop:f.lop,vaitro:'BGH',gv:'',mon:''});tong++}
     KY[w]=out}
   return {chua:chua,tong:tong}}
-function tsv(){var out=[H.join('\t')];Object.keys(G).sort().forEach(function(k){var ref=G[k].ref?'x':'';G[k].rows.forEach(function(r){out.push(r.concat([ref]).map(function(v){return String(v==null?'':v).replace(/[\t\r\n]+/g,' ')}).join('\t'))})});var k=kyAll();return out.join('\n')+(k.length?'\n#KYSO\n'+JSON.stringify(k):'')}
+function tsv(){var out=[H.join('\t')];Object.keys(G).sort().forEach(function(k){var ref=G[k].ref?'x':'';var cnTen=GVCN[String(G[k].lop||'').replace(/\s+/g,'').toUpperCase()]||'';G[k].rows.forEach(function(r){out.push(r.concat([ref,cnTen]).map(function(v){return String(v==null?'':v).replace(/[\t\r\n]+/g,' ')}).join('\t'))})});var k=kyAll();return out.join('\n')+(k.length?'\n#KYSO\n'+JSON.stringify(k):'')}
 function copy(){var s=tsv();var ok=function(){status('Đã chép '+count()+' sổ. Sang trang Kiểm tra sổ đầu bài, bấm “Dán từ vnEdu”.')};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(ok,fb);else fb();
   function fb(){var a=document.createElement('textarea');a.value=s;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();ok()}}
@@ -219,7 +227,7 @@ async function taiMau(){var ok=await quetMon('mau');if(!TK.ds.length){tst('Khôn
 $('tgo').onclick=thongKe;$('tsend').onclick=guiTk;$('tcp').onclick=chepTk;$('tmau').onclick=function(){taiMau().catch(function(e){$('tmau').disabled=false;$('tgo').disabled=false;tst('Lỗi khi tạo file zip: '+((e&&e.message)||e)+'. Chụp dòng này gửi người làm phần mềm.')})};
 $('sgo').onclick=layKySoDu;$('ssend').onclick=guiKySo;$('scp').onclick=chepKySo;
 $('kcp').onclick=copy;$('ksend').onclick=send;$('dgo').onclick=layDiem;$('dcp').onclick=chepDiem;$('dsend').onclick=function(){if(!DIEM.length){dst('Chưa lấy điểm. Bấm “Lấy điểm và xếp hạng” trước.');return}guiDiem()};
-$('kgo').onclick=async function(){if(!lc||!wc)return;stop=false;var w1=+$('kt1').value||wc.getValue(),w2=+$('kt2').value||w1;if(w2<w1){var x=w1;w1=w2;w2=x}
+$('kgo').onclick=async function(){if(!lc||!wc)return;stop=false;if(!Object.keys(GVCN).length){status('Đang lấy tên GVCN các lớp…');await layGvcn()}var w1=+$('kt1').value||wc.getValue(),w2=+$('kt2').value||w1;if(w2<w1){var x=w1;w1=w2;w2=x}
   var lops=$('kl').value?[$('kl').value]:lc.store.getRange().map(function(r){return r.get(lc.valueField)});
   $('kgo').disabled=true;$('kstop').style.display='';var w0=$('kref').checked&&w1>1?w1-1:w1;var n=0,tot=(w2-w0+1)*lops.length,err=0;
   for(var w=w0;w<=w2&&!stop;w++){var isRef=w<w1;if(!(await select(wc,w))){err++;continue}
