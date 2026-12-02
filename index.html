@@ -555,6 +555,27 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   const lopTen=lop=>(ALL.find(r=>bo(r.lop)===bo(lop))||{}).lop||lop;
   KYSO.forEach(k=>ISSUES.push({lop:lopTen(k.lop),tuan:'Tuần '+k.tuan,ngay:'',tiet:'',mon:k.mon||'',gv:k.gv||(k.vaitro==='GVCN'?gvcnOf(k.lop):''),type:'phe',lv:'err',
     msg:k.vaitro==='GVBM'?`Chưa ký số sổ đầu bài tuần ${k.tuan} (môn ${k.mon})`:k.vaitro==='GVCN'?`GVCN chưa ký số sổ đầu bài tuần ${k.tuan} (GVBM đã ký đủ)`:`BGH chưa ký số sổ đầu bài tuần ${k.tuan}`,sortD:0,idx:-1}));
+  // một ngày tối đa 7 tiết (tính cả 2 buổi và tiết ghi thêm)
+  group(recs.filter(r=>!r.empty&&r.day&&r.day.key),r=>r.lop+'|'+r.day.key).forEach(arr=>{if(arr.length>7){const f=arr[0];
+    add(Object.assign({},f,{tiet:'',mon:'',gv:''}),'tiet','err',`Ngày ${f.day.label} lớp ${f.lop} ghi ${arr.length} tiết — một ngày tối đa 7 tiết (${['Sáng','Chiều'].map(b=>{const n=arr.filter(r=>r.buoi===b).length;return n?b.toLowerCase()+' '+n:''}).filter(Boolean).join(', ')})`)}});
+  // ngày toàn trường không ghi sổ (TKB / tuần trước có tiết, không GV nào ghi, không ai ký) → nghỉ toàn trường; xem có dạy bù không
+  {const fmt=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
+   const coDuLieu=new Set(),monday={};
+   ALL.forEach(r=>{if(r.tuanNum==null||r._wd==null)return;if(!r.empty)coDuLieu.add(r.tuanNum+'|'+r._wd);
+     if(!monday[r.tuanNum]&&r.day&&r.day.date){const d=new Date(r.day.date);d.setDate(d.getDate()-(r._wd-2));monday[r.tuanNum]=d}});
+   const tuanKiem=[...new Set(recs.filter(r=>r.tuanNum!=null).map(r=>r.tuanNum))].sort((a,b)=>a-b);
+   tuanKiem.forEach(w=>{const ngayCo=[...coDuLieu].filter(k=>+k.split('|')[0]===w).map(k=>+k.split('|')[1]);if(!ngayCo.length)return;
+     const tk=typeof tkbFor==='function'?tkbFor(w):null;let can=[],theo='';
+     if(tk){can=[...new Set(tk.cells.map(c=>c.d+2))];theo=`TKB từ tuần ${tk.from}`}
+     else{can=[...coDuLieu].filter(k=>+k.split('|')[0]===w-1).map(k=>+k.split('|')[1]);theo=`sổ tuần ${w-1}`}
+     can.filter(wd=>wd>=2&&wd<=7&&!ngayCo.includes(wd)).sort().forEach(wd=>{
+       let ngay='';if(monday[w]){const d=new Date(monday[w]);d.setDate(d.getDate()+wd-2);ngay=fmt(d)}
+       // dạy bù: tiết ghi thêm (13, 15…) hoặc ghi vào thứ 7, chủ nhật trong tuần này và tuần sau
+       const bu=ALL.filter(r=>!r.empty&&r.tuanNum!=null&&(r.tuanNum===w||r.tuanNum===w+1)&&(r.extra||r._wd===7&&!can.includes(7)||r._wd===8));
+       const lopBu=[...new Set(bu.map(r=>r.lop))].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));
+       ISSUES.push({lop:'Toàn trường',tuan:'Tuần '+w,ngay,tiet:'',mon:'',gv:'',type:'tiet',lv:'warn',
+         msg:`${wd===8?'Chủ nhật':'Thứ '+wd}${ngay?' ('+ngay+')':''}: theo ${theo} có tiết nhưng toàn trường không lớp nào ghi sổ, không giáo viên nào ký — có thể nghỉ toàn trường. `+(bu.length?`Đã thấy ${bu.length} tiết dạy bù/ghi thêm (lớp ${lopBu.slice(0,12).join(', ')}${lopBu.length>12?'…':''}) trong tuần ${w}–${w+1}.`:`Chưa thấy tiết dạy bù (tiết ghi thêm hoặc thứ 7, chủ nhật) trong tuần ${w}–${w+1} — nếu nghỉ phải dạy bù thì kiểm tra lại.`),
+         sortD:ngay?parseDay(ngay).date.getTime():0,idx:-1})})})}
   // GVCN: tiết Sinh hoạt lớp (đối chiếu TKB), môn phải chọn "HĐTN, hướng nghiệp (Sinh hoạt lớp)", chính tả phần phê GVCN
   {const lastW2=s=>{const w=norm(s).split(' ').filter(Boolean);return w.slice(-2).join(' ')};
    const cungNguoi=(a,b)=>a&&b&&(norm(a)===norm(b)||lastW2(a)===lastW2(b));
