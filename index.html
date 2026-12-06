@@ -546,7 +546,16 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
         const coTenVao=vao.length&&vao.every(n=>ten(n).some(t=>t&&(' '+nx+' ').includes(' '+t+' ')));
         if(!chuThich&&!coTenVao&&!VAO_LOP.test(nx))add(r,'vang','warn',`Tiết ${p.tiet} vắng ${p.tot}, tiết ${r.tiet} chỉ còn vắng ${r.tot}${vao.length?' ('+vao.join(', ')+' có mặt)':''} nhưng nhận xét không ghi HS đã vào lớp — kiểm tra lại`)}}});
   // tên bài lệch giữa các lớp cùng khối (khi không có PPCT)
-  if(!usePpct)group(live.filter(r=>r.ppct&&r.ten&&r.mon&&!isNgoaiPpct(r.ten)&&!isSinhHoat(r.mon)),r=>r.khoi+'|'+monKey(r.mon)+'|'+r.ppct).forEach(arr=>{const names={};arr.forEach(r=>{const k=canonTen(r.ten);(names[k]=names[k]||[]).push(r)});
+  // môn có phân môn (Lịch sử và Địa lí, KHTN): mỗi phân môn có PPCT riêng → chỉ so cùng phân môn.
+  // Ghi chung "Lịch sử và Địa lí" không ghi rõ phân môn thì đoán theo tên bài; không đoán được thì không so.
+  const DL_KW=/\b(vung|dan cu|dan so|kinh te|nong nghiep|cong nghiep|dich vu|khi hau|dia hinh|song ngoi|bien dao|vung bien|tai nguyen|do thi|du lich|lanh tho|ban do|trung du|mien nui|dong bang|tay nguyen|duyen hai|dong nam bo|bac trung bo|thuy san|lam nghiep|giao thong|moi truong|thien nhien|sinh vat|khoang san|dia li|dia ly|dia phuong)\b/;
+  const LS_KW=/\b(lich su|chien tranh|cach mang|khang chien|lien xo|dong au|the gioi|phong trao|dang cong san|khoi nghia|thoi ki|thoi ky|the ki|the ky|trieu|vuong quoc|nha nuoc|dau tranh|giai phong|doc lap|dong minh|phat xit|xa hoi chu nghia|tu ban|thuoc dia|nam \d{3,4}|\d{4} \d{4})\b/;
+  const phanMon=r=>{const base=monKey(String(r.mon).replace(/\(.*?\)/g,''));if(!/^(lichsuvadiali|lichsuvadialy|khtn)$/.test(base))return base+'|';
+    const p=norm((String(r.mon).match(/\(([^)]*)\)/)||[])[1]||'');
+    const lab=/lich su/.test(p)?'LS':/dia l/.test(p)?'DL':/vat l/.test(p)?'VL':/hoa/.test(p)?'HH':/sinh/.test(p)?'SH':'';
+    if(lab)return base+'|'+lab;if(base==='khtn')return null;
+    const t=norm(r.ten),d=DL_KW.test(t),l=LS_KW.test(t);return d&&!l?base+'|DL':l&&!d?base+'|LS':null};
+  if(!usePpct)group(live.filter(r=>r.ppct&&r.ten&&r.mon&&!isNgoaiPpct(r.ten)&&!isSinhHoat(r.mon)&&phanMon(r)!==null),r=>r.khoi+'|'+phanMon(r)+'|'+r.ppct).forEach(arr=>{const names={};arr.forEach(r=>{const k=canonTen(r.ten);(names[k]=names[k]||[]).push(r)});
     const ks=Object.keys(names);if(ks.length<2)return;ks.sort((a,b)=>names[b].length-names[a].length);const main=names[ks[0]][0].ten;
     const mk=canonTen(main);
     ks.slice(1).forEach(k=>names[k].forEach(r=>{if(k.includes(mk)||mk.includes(k)||tenGiong(r.ten,main))return;add(r,'tenbai','warn',`Tiết PPCT ${r.ppct} lớp ${r.lop} ghi “${r.ten}”, các lớp khác ghi “${main}”`)}))});
