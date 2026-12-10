@@ -487,8 +487,11 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
       const so=(norm(txt).match(/(\d+)\s*(em|hs|hoc sinh|ban)\s*(xin|ve)/)||[])[1];
       // HS trong danh sách vắng mà nhận xét có nhắc tên (họ tên đủ, 2 chữ cuối, hoặc tên kèm “em/hs” trước) → đã trừ ở số vắng rồi
       const nxN=' '+norm(txt)+' ';
-      const vangCoTen=daVang.map(v=>v.replace(/^\d+\s+/,'').replace(/\s+(p|k|cp|kp|co phep|khong phep)$/,'').trim()).filter(v=>{if(!v)return false;const w=v.split(' ');
-        if(nxN.includes(' '+v+' '))return true;if(w.length>=2&&nxN.includes(' '+w.slice(-2).join(' ')+' '))return true;
+      // tên gọi (chữ cuối của họ tên, đúng dấu) viết hoa trong nhận xét, vd “Tốt (Khôi bệnh xin về)” với vắng “Nguyễn Đăng Khôi (P)”
+      const tenGoiRaw=String(r.vangRaw??'').normalize('NFC').replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'').split(/[,;\n]/).filter(x=>norm(x.replace(/\(.*?\)/g,''))).map(x=>x.replace(/\(.*?\)/g,'').trim().split(/\s+/).pop()||'');
+      const coTenGoi=g=>!!g&&/^\p{Lu}/u.test(g)&&new RegExp('(^|[^\\p{L}])'+g.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}])','u').test(txt);
+      const vangCoTen=daVang.map(v=>v.replace(/^\d+\s+/,'').replace(/\s+(p|k|cp|kp|co phep|khong phep)$/,'').trim()).filter((v,i)=>{if(!v)return false;const w=v.split(' ');
+        if(nxN.includes(' '+v+' '))return true;if(w.length>=2&&nxN.includes(' '+w.slice(-2).join(' ')+' '))return true;if(coTenGoi(tenGoiRaw[i]))return true;
         const k=w[w.length-1];return new RegExp('\\b(em|e|hs|hoc sinh|ban) '+k+'\\b').test(nxN)||new RegExp('\\b'+k+' (xin|ve som|da ve|ra ve)\\b').test(nxN)}).length;
       let n;if(ten.length){n=ten.filter(x=>!trongDsVang(x)).length}
       else n=so?Math.max(0,+so-vangCoTen):(vangCoTen?0:1);
