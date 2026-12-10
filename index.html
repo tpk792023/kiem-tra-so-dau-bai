@@ -405,6 +405,21 @@ function tenGiong(a,b){const ca=canonTen(a),cb=canonTen(b);if(ca===cb||(ca.lengt
   if(bestSim(a,b)>=0.6)return true;const A=new Set(tenWords(a)),B=new Set(tenWords(b));if(!A.size||!B.size)return false;
   let x=0;A.forEach(w=>{if(B.has(w))x++});return x/Math.min(A.size,B.size)>=0.5}
 
+// môn có phân môn (Lịch sử và Địa lí, KHTN): mỗi phân môn có PPCT riêng → chỉ so cùng phân môn.
+// Ghi chung "Lịch sử và Địa lí" không ghi rõ phân môn thì đoán theo tên bài; không đoán được thì không so.
+const DL_KW=/\b(vung|dan cu|dan so|kinh te|nong nghiep|cong nghiep|dich vu|khi hau|dia hinh|song ngoi|bien dao|vung bien|tai nguyen|do thi|du lich|lanh tho|ban do|trung du|mien nui|dong bang|tay nguyen|duyen hai|dong nam bo|bac trung bo|thuy san|lam nghiep|giao thong|moi truong|thien nhien|sinh vat|khoang san|dia li|dia ly|dia phuong)\b/;
+const LS_KW=/\b(lich su|chien tranh|cach mang|khang chien|lien xo|dong au|the gioi|phong trao|dang cong san|khoi nghia|thoi ki|thoi ky|the ki|the ky|trieu|vuong quoc|nha nuoc|dau tranh|giai phong|doc lap|dong minh|phat xit|xa hoi chu nghia|tu ban|thuoc dia|nam \d{3,4}|\d{4} \d{4})\b/;
+// Nghệ thuật: 2 phân môn Âm nhạc / Mĩ thuật
+const AN_KW=/\b(am nhac|hat|bai hat|nhac|doc nhac|nhac cu|giai dieu|tiet tau|ca khuc|sao truc|ken|dan|hoa tau|ky xuong nhac|ki xuong nhac|thuong thuc am nhac)\b/;
+const MT_KW=/\b(mi thuat|my thuat|ve|tranh|hoi hoa|mau sac|mau|dieu khac|thiet ke|tao hinh|nan|in|trang tri|ky hoa|ki hoa|phu dieu|net|hinh khoi|thu cong)\b/;
+const phanMon=r=>{const base=monKey(String(r.mon).replace(/\(.*?\)/g,''));
+  const p=norm((String(r.mon).match(/\(([^)]*)\)/)||[])[1]||'');
+  if(p){const lab=/lich su/.test(p)?'LS':/dia l/.test(p)?'DL':/vat l/.test(p)?'VL':/hoa/.test(p)?'HH':/sinh/.test(p)?'SH':/am nhac/.test(p)?'AN':/(mi|my) thuat/.test(p)?'MT':p;return base+'|'+lab}
+  const t=norm(r.ten);
+  if(/^(lichsuvadiali|lichsuvadialy)$/.test(base)){const d=DL_KW.test(t),l=LS_KW.test(t);return d&&!l?base+'|DL':l&&!d?base+'|LS':null}
+  if(base==='khtn')return null;
+  if(base==='nghethuat'){const a=AN_KW.test(t),m=MT_KW.test(t);return a&&!m?base+'|AN':m&&!a?base+'|MT':null}
+  return base+'|'};
 let ISSUES=[],STATS={};
 // tiết sinh hoạt lớp: GV ghi tên bài tự do (sơ kết tuần, kiểm điểm…), không so tên bài
 const isSinhHoat=m=>/\b(sinh hoat|shcn|shl)\b/.test(norm(m));
@@ -472,32 +487,36 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
    const fmt=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
    const monday={};ALL.forEach(r=>{if(r.tuanNum==null||!r.day||!r.day.date||r._wd==null||monday[r.tuanNum])return;const d=new Date(r.day.date);d.setDate(d.getDate()-(r._wd-2));monday[r.tuanNum]=d});
    const lastW=s=>{const w=norm(s).split(' ').filter(Boolean);return w[w.length-1]||''};
-   const gvFull=(lop,t)=>{const k=lastW(String(t).replace(/\(.*?\)/g,''));if(!k)return '';const a=ALL.find(r=>r.lop===lop&&r.gv&&lastW(r.gv)===k)||ALL.find(r=>r.gv&&lastW(r.gv)===k);return a?a.gv:t};
-   // gom các ô có thể thiếu: theo TKB thầy nạp và theo sổ tuần trước
-   const checked=new Set(recs.filter(r=>r.tuanNum!=null).map(r=>r.lop+'|'+r.tuanNum));
-   const cand=new Map();
-   const addC=(lop,w,wd,buoi,tiet,o)=>{const k=lop+'|'+w+'|'+wd+'|'+buoi+'|'+tiet;if(slot.get(k)||!daysWithData.has(w+'|'+wd))return;
-     let c=cand.get(k);if(!c){c={lop,w,wd,buoi,tiet,mon:'',somon:'',gv:'',why:[],tk:false,tw:false};cand.set(k,c)}if(o.src==='tkb')c.tk=true;else c.tw=true;
-     if(o.somon&&!c.somon){c.somon=o.somon;c.mon=o.somon}if(o.mon&&!c.mon)c.mon=o.mon;if(o.gv&&!c.gv)c.gv=o.gv;c.why.push(o.why)};
-   const hasTkb=new Set();
-   checked.forEach(key=>{const [lop,ws]=key.split('|');const w=+ws;const tk=tkbFor(w);if(!tk)return;if(tk.cells.some(c=>c.cn===lop))hasTkb.add(key);
-     tk.cells.filter(c=>c.cn===lop).forEach(c=>{const wd=c.d+2,buoi=c.s==='C'?'Chiều':'Sáng',tiet=c.p+1;
-       if(norm(c.sub).startsWith('chao co')&&![1,2,3,4,5,6,7,8,9,10].some(t=>slot.get(lop+'|'+w+'|'+wd+'|'+buoi+'|'+t)))return; // lớp không học buổi đó
-       const gv=c.t?gvFull(lop,c.t):'';addC(lop,w,wd,buoi,tiet,{src:'tkb',mon:c.sub,gv,why:`TKB từ tuần ${tk.from} là ${c.sub}${c.t?' – '+c.t:''}`})})});
-   ALL.forEach(p=>{if(p.empty||p._wd==null||p.extra)return;const w=p.tuanNum+1;if(!checked.has(p.lop+'|'+w))return;
-     addC(p.lop,w,p._wd,p.buoi,p.tiet,{src:'tuan',somon:p.mon,gv:p.gv,why:`sổ tuần ${p.tuanNum} là ${p.mon}${p.gv?' – '+p.gv:''}`})});
-   // chỉ báo khi số tiết PPCT của môn đó bị nhảy (tiết trước → tiết sau thiếu số)
    const subjCode=m=>{const n=norm(m);if(/sinh hoat|shcn|\bshl\b/.test(n))return 'SH';if(/chao co/.test(n))return 'CC';if(/trai nghiem|hdtn/.test(n))return 'HDTN';
      if(/khtn|khoa hoc tu nhien|hoa hoc|vat l|sinh hoc/.test(n))return 'KHTN';if(/lich su|dia l|ls ?dl|\bls\b|\bdl\b/.test(n))return 'LSDL';if(/ngu van|\bvan\b/.test(n))return 'VAN';
      if(/toan/.test(n))return 'TOAN';if(/anh|ngoai ngu/.test(n))return 'ANH';if(/cong nghe|\bcn\b/.test(n))return 'CN';if(/\btin\b|tin hoc/.test(n))return 'TIN';
      if(/gdcd|cong dan/.test(n))return 'GDCD';if(/the chat|gdtc|\btd\b|the duc/.test(n))return 'TD';if(/nghe thuat|am nhac|mi thuat|my thuat|\bnt\b/.test(n))return 'NT';
      if(/dia phuong|gddp|\bdp\b/.test(n))return 'DP';return n};
+   // tên GV trong TKB thường là tên gọi (Như, Tiền…): ghép họ tên theo đúng lớp + đúng môn, tránh lẫn 2 người trùng tên
+   const gvFull=(lop,t,sub)=>{const ten=String(t).replace(/\(.*?\)/g,'').trim();if(!ten)return '';const ok=r=>r.gv&&sameGv(r.gv,ten);const sc=sub?subjCode(sub):'';
+     const a=(sc&&ALL.find(r=>r.lop===lop&&ok(r)&&subjCode(r.mon)===sc))||(sc&&ALL.find(r=>ok(r)&&subjCode(r.mon)===sc))||ALL.find(r=>r.lop===lop&&ok(r))||ALL.find(ok);return a?a.gv:t};
+   // gom các ô có thể thiếu: theo TKB thầy nạp và theo sổ tuần trước
+   const checked=new Set(recs.filter(r=>r.tuanNum!=null).map(r=>r.lop+'|'+r.tuanNum));
+   const cand=new Map();
+   const addC=(lop,w,wd,buoi,tiet,o)=>{const k=lop+'|'+w+'|'+wd+'|'+buoi+'|'+tiet;if(slot.get(k)||!daysWithData.has(w+'|'+wd))return;
+     let c=cand.get(k);if(!c){c={lop,w,wd,buoi,tiet,mon:'',somon:'',gv:'',why:[],tk:false,tw:false};cand.set(k,c)}if(o.src==='tkb')c.tk=true;else c.tw=true;
+     if(o.somon&&!c.somon){c.somon=o.somon;c.mon=o.somon}if(o.mon&&!c.mon)c.mon=o.mon;
+     if(o.gv&&(!c.gv||(o.src==='tuan'&&!c.gvSo))){c.gv=o.gv;if(o.src==='tuan')c.gvSo=1} // tên đầy đủ trong sổ tuần trước được ưu tiên hơn tên ghép từ TKB
+     c.why.push(o.why)};
+   const hasTkb=new Set();
+   checked.forEach(key=>{const [lop,ws]=key.split('|');const w=+ws;const tk=tkbFor(w);if(!tk)return;if(tk.cells.some(c=>c.cn===lop))hasTkb.add(key);
+     tk.cells.filter(c=>c.cn===lop).forEach(c=>{const wd=c.d+2,buoi=c.s==='C'?'Chiều':'Sáng',tiet=c.p+1;
+       if(norm(c.sub).startsWith('chao co')&&![1,2,3,4,5,6,7,8,9,10].some(t=>slot.get(lop+'|'+w+'|'+wd+'|'+buoi+'|'+t)))return; // lớp không học buổi đó
+       const gv=c.t?gvFull(lop,c.t,c.sub):'';addC(lop,w,wd,buoi,tiet,{src:'tkb',mon:c.sub,gv,why:`TKB từ tuần ${tk.from} là ${c.sub}${c.t?' – '+c.t:''}`})})});
+   ALL.forEach(p=>{if(p.empty||p._wd==null||p.extra)return;const w=p.tuanNum+1;if(!checked.has(p.lop+'|'+w))return;
+     addC(p.lop,w,p._wd,p.buoi,p.tiet,{src:'tuan',somon:p.mon,gv:p.gv,why:`sổ tuần ${p.tuanNum} là ${p.mon}${p.gv?' – '+p.gv:''}`})});
+   // chỉ báo khi số tiết PPCT của môn đó bị nhảy (tiết trước → tiết sau thiếu số)
    const ord=(w,wd,buoi,t)=>w*1000+wd*100+(buoi==='Chiều'?50:0)+(+t||0);
    cand.forEach(c=>{if(!c.tw)return; // phải có trong sổ tuần trước
      if(hasTkb.has(c.lop+'|'+c.w)&&!c.tk)return; // có TKB cho tuần này thì TKB cũng phải có tiết đó
-     const pos=ord(c.w,c.wd,c.buoi,c.tiet);const gk=lastW(c.gv);
+     const pos=ord(c.w,c.wd,c.buoi,c.tiet);
      const pool=ALL.filter(r=>r.lop===c.lop&&!r.empty&&r.ppct>0&&r._wd!=null&&r.tuanNum!=null&&!isNgoaiPpct(r.ten)&&
-       (c.somon?monKey(r.mon)===monKey(c.somon):subjCode(r.mon)===subjCode(c.mon))&&(!gk||lastW(r.gv)===gk));
+       (c.somon?monKey(r.mon)===monKey(c.somon):subjCode(r.mon)===subjCode(c.mon))&&(!c.gv||sameGv(r.gv,c.gv)));
      // đổi TKB: tuần này môn đó (cùng GV) vẫn đủ số tiết như tuần trước → tiết chỉ dời sang ô khác, không thiếu
      const soTiet=w=>pool.filter(r=>r.tuanNum===w).length;if(soTiet(c.w-1)>0&&soTiet(c.w)>=soTiet(c.w-1))return;
      let hit=null,cho=null;
@@ -506,7 +525,9 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
        if(pr&&nx&&nx.r.ppct>pr.r.ppct+1)hit={pr:pr.r,nx:nx.r};else if(pr&&!nx&&!cho)cho=pr.r});
      let ngay='';if(monday[c.w]){const d=new Date(monday[c.w]);d.setDate(d.getDate()+c.wd-2);ngay=fmt(d)}
      // chưa có tiết nào sau đó (chưa lấy sổ tuần sau): nhắc xem tuần sau có tiếp tục PPCT hay dạy bù không
-     if(!hit){if(cho){tkbMiss.add(c.lop+'|'+ngay+'|'+c.buoi+'|'+c.tiet);
+     // ngày hôm nay hoặc chưa tới: giáo viên còn kịp ghi sổ, chưa nhắc
+     const homNay=new Date();homNay.setHours(0,0,0,0);const chuaToi=ngay&&parseDay(ngay)&&parseDay(ngay).date&&parseDay(ngay).date>=homNay;
+     if(!hit){if(cho&&!chuaToi){tkbMiss.add(c.lop+'|'+ngay+'|'+c.buoi+'|'+c.tiet);
        ISSUES.push({lop:c.lop,tuan:'Tuần '+c.w,ngay,tiet:c.tiet,mon:cho.mon,gv:c.gv||cho.gv,type:'tiet',lv:'warn',
          msg:`Có thể chưa ghi sổ tiết ${c.tiet} buổi ${c.buoi.toLowerCase()} ${c.wd===8?'Chủ nhật':'thứ '+c.wd} — theo ${c.why.join('; ')}; tiết ${cho.mon} gần nhất là PPCT ${cho.ppct}. Lấy thêm sổ tuần sau để xem có dạy tiếp tiết ${cho.ppct+1} (dạy bù, dạy 2 tiết trong tuần) hay bị nhảy tiết`,sortD:ngay?parseDay(ngay).date.getTime():0,idx:-1})}
        return}
@@ -521,7 +542,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
     if(S.minTiet>0&&nums.length<S.minTiet)add(Object.assign({},f,{tiet:'',mon:'',gv:''}),'tiet','warn',`Buổi chỉ ghi ${nums.length} tiết, ít hơn ${S.minTiet}`);
     group(fil,r=>r.tiet).forEach((a,t)=>{if(a.length>1)add(a[1],'tiet','warn',`Tiết ${t} ghi ${a.length} lần trong cùng buổi`)})});
   // nhảy/trùng tiết PPCT
-  group(live.filter(r=>r.ppct&&r.mon&&!isNgoaiPpct(r.ten)),r=>r.lop+'|'+monKey(r.mon)+'|'+norm(r.gv)).forEach(arr=>{
+  group(live.filter(r=>r.ppct&&r.mon&&!isNgoaiPpct(r.ten)),r=>r.lop+'|'+(phanMon(r)||monKey(r.mon))+'|'+norm(r.gv)).forEach(arr=>{
     arr.sort((a,b)=>((a.day&&a.day.date?a.day.date:0)-(b.day&&b.day.date?b.day.date:0))||a.idx-b.idx);
     for(let i=1;i<arr.length;i++){const p=arr[i-1].ppct,c=arr[i].ppct;
       if(c===p)add(arr[i],'tiet','warn',`Trùng tiết PPCT ${c} (đã ghi ở ${arr[i-1].day?arr[i-1].day.label:'dòng '+arr[i-1].rowNo})`);
@@ -546,21 +567,6 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
         const coTenVao=vao.length&&vao.every(n=>ten(n).some(t=>t&&(' '+nx+' ').includes(' '+t+' ')));
         if(!chuThich&&!coTenVao&&!VAO_LOP.test(nx))add(r,'vang','warn',`Tiết ${p.tiet} vắng ${p.tot}, tiết ${r.tiet} chỉ còn vắng ${r.tot}${vao.length?' ('+vao.join(', ')+' có mặt)':''} nhưng nhận xét không ghi HS đã vào lớp — kiểm tra lại`)}}});
   // tên bài lệch giữa các lớp cùng khối (khi không có PPCT)
-  // môn có phân môn (Lịch sử và Địa lí, KHTN): mỗi phân môn có PPCT riêng → chỉ so cùng phân môn.
-  // Ghi chung "Lịch sử và Địa lí" không ghi rõ phân môn thì đoán theo tên bài; không đoán được thì không so.
-  const DL_KW=/\b(vung|dan cu|dan so|kinh te|nong nghiep|cong nghiep|dich vu|khi hau|dia hinh|song ngoi|bien dao|vung bien|tai nguyen|do thi|du lich|lanh tho|ban do|trung du|mien nui|dong bang|tay nguyen|duyen hai|dong nam bo|bac trung bo|thuy san|lam nghiep|giao thong|moi truong|thien nhien|sinh vat|khoang san|dia li|dia ly|dia phuong)\b/;
-  const LS_KW=/\b(lich su|chien tranh|cach mang|khang chien|lien xo|dong au|the gioi|phong trao|dang cong san|khoi nghia|thoi ki|thoi ky|the ki|the ky|trieu|vuong quoc|nha nuoc|dau tranh|giai phong|doc lap|dong minh|phat xit|xa hoi chu nghia|tu ban|thuoc dia|nam \d{3,4}|\d{4} \d{4})\b/;
-  // Nghệ thuật: 2 phân môn Âm nhạc / Mĩ thuật
-  const AN_KW=/\b(am nhac|hat|bai hat|nhac|doc nhac|nhac cu|giai dieu|tiet tau|ca khuc|sao truc|ken|dan|hoa tau|ky xuong nhac|ki xuong nhac|thuong thuc am nhac)\b/;
-  const MT_KW=/\b(mi thuat|my thuat|ve|tranh|hoi hoa|mau sac|mau|dieu khac|thiet ke|tao hinh|nan|in|trang tri|ky hoa|ki hoa|phu dieu|net|hinh khoi|thu cong)\b/;
-  const phanMon=r=>{const base=monKey(String(r.mon).replace(/\(.*?\)/g,''));
-    const p=norm((String(r.mon).match(/\(([^)]*)\)/)||[])[1]||'');
-    if(p){const lab=/lich su/.test(p)?'LS':/dia l/.test(p)?'DL':/vat l/.test(p)?'VL':/hoa/.test(p)?'HH':/sinh/.test(p)?'SH':/am nhac/.test(p)?'AN':/(mi|my) thuat/.test(p)?'MT':p;return base+'|'+lab}
-    const t=norm(r.ten);
-    if(/^(lichsuvadiali|lichsuvadialy)$/.test(base)){const d=DL_KW.test(t),l=LS_KW.test(t);return d&&!l?base+'|DL':l&&!d?base+'|LS':null}
-    if(base==='khtn')return null;
-    if(base==='nghethuat'){const a=AN_KW.test(t),m=MT_KW.test(t);return a&&!m?base+'|AN':m&&!a?base+'|MT':null}
-    return base+'|'};
   // môn Lịch sử và Địa lí phải chọn rõ phân môn (Lịch sử) / (Địa lý)
   live.forEach(r=>{if(!r.mon||/\(/.test(r.mon))return;const base=monKey(r.mon);if(!/^(lichsuvadiali|lichsuvadialy)$/.test(base))return;
     const t=norm(r.ten),d=DL_KW.test(t),l=LS_KW.test(t);const doan=d&&!l?'Địa lý':l&&!d?'Lịch sử':'';
@@ -597,7 +603,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
          sortD:ngay?parseDay(ngay).date.getTime():0,idx:-1})})})}
   // GVCN: tiết Sinh hoạt lớp (đối chiếu TKB), môn phải chọn "HĐTN, hướng nghiệp (Sinh hoạt lớp)", chính tả phần phê GVCN
   {const lastW2=s=>{const w=norm(s).split(' ').filter(Boolean);return w.slice(-2).join(' ')};
-   const cungNguoi=(a,b)=>a&&b&&(norm(a)===norm(b)||lastW2(a)===lastW2(b));
+   const cungNguoi=(a,b)=>sameGv(a,b);
    const laHdtn=m=>/trai nghiem|hdtn/.test(norm(m));
    const tenCN=lop=>gvcnTen[lop]||'';
    const thuTxt=wd=>wd===8?'Chủ nhật':'thứ '+wd;
@@ -742,6 +748,10 @@ $('btnCopyBm').onclick=async()=>{try{await navigator.clipboard.writeText(BM_CODE
 // trạng thái ký số (nút lấy sổ gửi kèm sau dòng #KYSO)
 let KYSO=[];
 function bo(s){return String(s||'').replace(/[\s\/.-]/g,'').toUpperCase()}
+// cùng một giáo viên? Họ tên đầy đủ (≥3 chữ) thì phải trùng hết (Võ Huỳnh Như ≠ Nguyễn Thị Huỳnh Như);
+// tên gọi tắt (Như, Huỳnh Như) thì so với phần cuối của họ tên
+function sameGv(a,b){const x=norm(a),y=norm(b);if(!x||!y)return false;if(x===y)return true;const wa=x.split(' '),wb=y.split(' ');
+  if(Math.min(wa.length,wb.length)>=3)return false;const [s,l]=wa.length<=wb.length?[wa,wb]:[wb,wa];return l.slice(-s.length).join(' ')===s.join(' ')}
 function tachKySo(t){t=String(t).replace(/\r/g,'');const i=t.indexOf('\n#KYSO\n');if(i<0)return t;try{const a=JSON.parse(t.slice(i+7).trim());if(Array.isArray(a))KYSO=a}catch(e){}return t.slice(0,i)}
 function loadTsv(t,ky){if(Array.isArray(ky))KYSO=ky;t=tachKySo(t);const aoa=t.replace(/\r/g,'').split('\n').filter(l=>l.trim()).map(l=>l.split('\t'));
   addTable('Từ vnEdu ('+new Set(aoa.slice(1).map(r=>r[0])).size+' lớp)',aoa,'');runCheck()}
