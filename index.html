@@ -117,6 +117,17 @@ mark{background:var(--warn-soft);color:var(--err);border-radius:3px;padding:0 2p
   <p class="muted">Nạp file TKB toàn trường như file nhà trường gửi (có cột <b>Thứ</b>, <b>Tiết</b> và các cột tên lớp 6A1, 7A2…; mỗi lớp 2 cột môn | tên GV). Tiết nào có trong TKB mà sổ để trống thì báo GV chưa ghi sổ. Tuần chưa có TKB thì phần mềm so với sổ tuần trước. Phần mềm nhớ TKB trên máy này.</p>
   <div class="row"><span class="muted">Áp dụng từ tuần</span><input type="number" id="tkbTuan" min="1" max="52" style="width:70px"><input type="file" id="tkbFile" accept=".xls,.xlsx"></div>
   <div class="chips" id="tkbInfo"></div>
+  <h3 style="font-size:15px;margin:14px 0 4px">Lịch nghỉ, dạy bù, tăng tiết</h3>
+  <p class="muted small" style="margin:0 0 6px">Khai báo để phần mềm nhận xét cho đúng: ngày <b>nghỉ</b> thì không báo thiếu tiết; ngày <b>dạy bù</b> / <b>tăng tiết</b> thì không báo thiếu tiết trong buổi, ghi quá 7 tiết chỉ nhắc xem lại. Để trống ô Lớp là toàn trường.</p>
+  <div class="row">
+    <select id="lLoai"><option value="nghi">Nghỉ</option><option value="bu">Dạy bù</option><option value="tang">Tăng tiết</option></select>
+    <span class="muted small">Từ ngày</span><input type="date" id="lTu"><span class="muted small">đến</span><input type="date" id="lDen">
+    <input type="text" id="lLop" placeholder="Lớp (VD: 8A1, 9A2) – trống = toàn trường" style="width:240px">
+    <input type="text" id="lMon" placeholder="Môn (tuỳ chọn)" style="width:130px">
+    <input type="text" id="lGhi" placeholder="Ghi chú (VD: bù cho thứ 3 ngày 17/11)" style="width:240px">
+    <button id="lThem">Thêm</button>
+  </div>
+  <div class="chips" id="lichInfo"></div>
 </section>
 
 <section class="card noprint">
@@ -514,6 +525,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
    const checked=new Set(recs.filter(r=>r.tuanNum!=null).map(r=>r.lop+'|'+r.tuanNum));
    const cand=new Map();
    const addC=(lop,w,wd,buoi,tiet,o)=>{const k=lop+'|'+w+'|'+wd+'|'+buoi+'|'+tiet;if(slot.get(k)||!daysWithData.has(w+'|'+wd))return;
+     if(LICH.length&&monday[w]){const d=new Date(monday[w]);d.setDate(d.getDate()+wd-2);if(lichCho(lop,d,o.somon||o.mon,'nghi').length)return} // ngày đã khai báo nghỉ
      let c=cand.get(k);if(!c){c={lop,w,wd,buoi,tiet,mon:'',somon:'',gv:'',why:[],tk:false,tw:false};cand.set(k,c)}if(o.src==='tkb')c.tk=true;else c.tw=true;
      if(o.somon&&!c.somon){c.somon=o.somon;c.mon=o.somon}if(o.mon&&!c.mon)c.mon=o.mon;
      if(o.gv&&(!c.gv||(o.src==='tuan'&&!c.gvSo))){c.gv=o.gv;if(o.src==='tuan')c.gvSo=1} // tên đầy đủ trong sổ tuần trước được ưu tiên hơn tên ghép từ TKB
@@ -551,7 +563,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
        msg:`Chưa ghi sổ tiết ${c.tiet} buổi ${c.buoi.toLowerCase()} ${c.wd===8?'Chủ nhật':'thứ '+c.wd} — theo ${c.why.join('; ')}; PPCT ${hit.nx.mon} nhảy từ tiết ${hit.pr.ppct} lên ${hit.nx.ppct}`,sortD:ngay?parseDay(ngay).date.getTime():0,idx:-1})})}
   const group=(arr,kf)=>{const m=new Map();arr.forEach(r=>{const k=kf(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)});return m};
   // thiếu tiết trong buổi
-  group(recs.filter(r=>r.tiet!=null),r=>r.lop+'|'+(r.day?r.day.key:'')+'|'+r.buoi).forEach(arr=>{const fil=arr.filter(r=>!r.empty);if(!fil.length)return;
+  group(recs.filter(r=>r.tiet!=null),r=>r.lop+'|'+(r.day?r.day.key:'')+'|'+r.buoi).forEach(arr=>{const fil=arr.filter(r=>!r.empty);if(!fil.length)return;if(fil[0].day&&fil[0].day.date&&lichCho(fil[0].lop,fil[0].day.date,null,['nghi','bu','tang']).length)return;
     const nums=[...new Set(fil.map(r=>r.tiet))].sort((a,b)=>a-b);const all=new Set(arr.map(r=>r.tiet));const mx=nums[nums.length-1];const f=fil[0];
     for(let t=nums[0]+1;t<mx;t++)if(!nums.includes(t)&&!(all.has(t)&&S.empty)&&!tkbMiss.has(f.lop+'|'+(f.day?f.day.key:'')+'|'+f.buoi+'|'+t))add(Object.assign({},f,{tiet:t,mon:'',gv:''}),'tiet','warn',`Có thể thiếu tiết ${t}${f.buoi?' buổi '+f.buoi.toLowerCase():''}: có tiết ${nums.join(', ')} nhưng không có tiết ${t}`);
     if(S.minTiet>0&&nums.length<S.minTiet)add(Object.assign({},f,{tiet:'',mon:'',gv:''}),'tiet','warn',`Buổi chỉ ghi ${nums.length} tiết, ít hơn ${S.minTiet}`);
@@ -596,8 +608,8 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   KYSO.forEach(k=>ISSUES.push({lop:lopTen(k.lop),tuan:'Tuần '+k.tuan,ngay:'',tiet:'',mon:k.mon||'',gv:k.gv||(k.vaitro==='GVCN'?gvcnOf(k.lop):''),type:'phe',lv:'err',
     msg:k.vaitro==='GVBM'?`Chưa ký số sổ đầu bài tuần ${k.tuan} (môn ${k.mon})`:k.vaitro==='GVCN'?`GVCN chưa ký số sổ đầu bài tuần ${k.tuan} (GVBM đã ký đủ)`:`BGH chưa ký số sổ đầu bài tuần ${k.tuan}`,sortD:0,idx:-1}));
   // một ngày tối đa 7 tiết (tính cả 2 buổi và tiết ghi thêm)
-  group(recs.filter(r=>!r.empty&&r.day&&r.day.key),r=>r.lop+'|'+r.day.key).forEach(arr=>{if(arr.length>7){const f=arr[0];
-    add(Object.assign({},f,{tiet:'',mon:'',gv:''}),'tiet','err',`Ngày ${f.day.label} lớp ${f.lop} ghi ${arr.length} tiết — một ngày tối đa 7 tiết (${['Sáng','Chiều'].map(b=>{const n=arr.filter(r=>r.buoi===b).length;return n?b.toLowerCase()+' '+n:''}).filter(Boolean).join(', ')})`)}});
+  group(recs.filter(r=>!r.empty&&r.day&&r.day.key),r=>r.lop+'|'+r.day.key).forEach(arr=>{if(arr.length>7){const f=arr[0];const kb=lichCho(f.lop,f.day.date,null,['bu','tang']);
+    add(Object.assign({},f,{tiet:'',mon:'',gv:''}),'tiet',kb.length?'warn':'err',`Ngày ${f.day.label} lớp ${f.lop} ghi ${arr.length} tiết — một ngày tối đa 7 tiết (${['Sáng','Chiều'].map(b=>{const n=arr.filter(r=>r.buoi===b).length;return n?b.toLowerCase()+' '+n:''}).filter(Boolean).join(', ')})`+(kb.length?` — có khai báo ${kb.map(e=>LOAI_LICH[e.loai].toLowerCase()+(e.ghi?' ('+e.ghi+')':'')).join(', ')}, kiểm tra lại`:''))}});
   // ngày toàn trường không ghi sổ (TKB / tuần trước có tiết, không GV nào ghi, không ai ký) → nghỉ toàn trường; xem có dạy bù không
   {const fmt=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
    const coDuLieu=new Set(),monday={};
@@ -611,10 +623,13 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
      can.filter(wd=>wd>=2&&wd<=7&&!ngayCo.includes(wd)).sort().forEach(wd=>{
        let ngay='';if(monday[w]){const d=new Date(monday[w]);d.setDate(d.getDate()+wd-2);ngay=fmt(d)}
        // dạy bù: tiết ghi thêm (13, 15…) hoặc ghi vào thứ 7, chủ nhật trong tuần này và tuần sau
+       const dNgay=ngay?parseDay(ngay).date:null;const kbNghi=dNgay?lichCho('*',dNgay,null,'nghi').filter(e=>!e.lops.length):[];
+       const kbBu=LICH.filter(e=>e.loai==='bu'&&(!e.lops.length)&&dNgay&&e.tu>=dNgay.getFullYear()+'-'+String(dNgay.getMonth()+1).padStart(2,'0')+'-'+String(dNgay.getDate()).padStart(2,'0'));
+       if(kbNghi.length&&(kbBu.length||/không bù|khong bu|nghỉ lễ|nghi le/i.test(kbNghi.map(e=>e.ghi).join(' '))))return; // đã khai báo nghỉ và lịch bù (hoặc nghỉ lễ không bù)
        const bu=ALL.filter(r=>!r.empty&&r.tuanNum!=null&&(r.tuanNum===w||r.tuanNum===w+1)&&(r.extra||r._wd===7&&!can.includes(7)||r._wd===8));
        const lopBu=[...new Set(bu.map(r=>r.lop))].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));
        ISSUES.push({lop:'Toàn trường',tuan:'Tuần '+w,ngay,tiet:'',mon:'',gv:'',type:'tiet',lv:'warn',
-         msg:`${wd===8?'Chủ nhật':'Thứ '+wd}${ngay?' ('+ngay+')':''}: theo ${theo} có tiết nhưng toàn trường không lớp nào ghi sổ, không giáo viên nào ký — có thể nghỉ toàn trường. `+(bu.length?`Đã thấy ${bu.length} tiết dạy bù/ghi thêm (lớp ${lopBu.slice(0,12).join(', ')}${lopBu.length>12?'…':''}) trong tuần ${w}–${w+1}.`:`Chưa thấy tiết dạy bù (tiết ghi thêm hoặc thứ 7, chủ nhật) trong tuần ${w}–${w+1} — nếu nghỉ phải dạy bù thì kiểm tra lại.`),
+         msg:(kbNghi.length?`${wd===8?'Chủ nhật':'Thứ '+wd}${ngay?' ('+ngay+')':''}: đã khai báo nghỉ toàn trường${kbNghi[0].ghi?' ('+kbNghi[0].ghi+')':''} nhưng chưa khai báo lịch dạy bù. `:`${wd===8?'Chủ nhật':'Thứ '+wd}${ngay?' ('+ngay+')':''}: theo ${theo} có tiết nhưng toàn trường không lớp nào ghi sổ, không giáo viên nào ký — có thể nghỉ toàn trường (khai báo ở mục 3 nếu đúng). `)+(bu.length?`Đã thấy ${bu.length} tiết dạy bù/ghi thêm (lớp ${lopBu.slice(0,12).join(', ')}${lopBu.length>12?'…':''}) trong tuần ${w}–${w+1}.`:`Chưa thấy tiết dạy bù (tiết ghi thêm hoặc thứ 7, chủ nhật) trong tuần ${w}–${w+1} — nếu nghỉ phải dạy bù thì kiểm tra lại.`),
          sortD:ngay?parseDay(ngay).date.getTime():0,idx:-1})})})}
   // GVCN: tiết Sinh hoạt lớp (đối chiếu TKB), môn phải chọn "HĐTN, hướng nghiệp (Sinh hoạt lớp)", chính tả phần phê GVCN
   {const lastW2=s=>{const w=norm(s).split(' ').filter(Boolean);return w.slice(-2).join(' ')};
@@ -779,6 +794,18 @@ $('btnClip').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText
 
 
 /* ================= Thời khoá biểu ================= */
+/* lịch nghỉ / dạy bù / tăng tiết do thầy cô khai báo (lưu trên máy) */
+let LICH=store.get('lich',[]); // [{loai:'nghi'|'bu'|'tang', tu:'yyyy-mm-dd', den:'yyyy-mm-dd', lops:['8A1'], mon:'', ghi:''}]
+const LOAI_LICH={nghi:'Nghỉ',bu:'Dạy bù',tang:'Tăng tiết'};
+const dmy=s=>{const [y,m,d]=String(s).split('-');return d&&m&&y?`${d}/${m}/${y}`:''};
+function renderLich(){$('lichInfo').innerHTML=LICH.length?LICH.map((e,i)=>`<span class="chip">${LOAI_LICH[e.loai]}: ${dmy(e.tu)}${e.den&&e.den!==e.tu?' – '+dmy(e.den):''} · ${e.lops.length?esc(e.lops.join(', ')):'toàn trường'}${e.mon?' · '+esc(e.mon):''}${e.ghi?' · '+esc(e.ghi):''} <a data-i="${i}" style="cursor:pointer;margin-left:4px">✕</a></span>`).join(''):'<span class="muted small">Chưa khai báo.</span>';
+  $('lichInfo').querySelectorAll('a[data-i]').forEach(a=>a.onclick=()=>{LICH.splice(+a.dataset.i,1);store.set('lich',LICH);renderLich()})}
+$('lThem').onclick=()=>{const tu=$('lTu').value;if(!tu){alert('Chọn ngày (Từ ngày).');return}const den=$('lDen').value&&$('lDen').value>=tu?$('lDen').value:tu;
+  LICH.push({loai:$('lLoai').value,tu,den,lops:$('lLop').value.split(/[,;\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean),mon:$('lMon').value.trim(),ghi:$('lGhi').value.trim()});
+  LICH.sort((a,b)=>a.tu.localeCompare(b.tu));store.set('lich',LICH);['lTu','lDen','lLop','lMon','lGhi'].forEach(id=>$(id).value='');renderLich()};
+// khai báo nào áp dụng cho lớp, ngày (Date), môn?
+function lichCho(lop,date,mon,loai){if(!date)return [];const k=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+  return LICH.filter(e=>(!loai||(Array.isArray(loai)?loai.includes(e.loai):e.loai===loai))&&k>=e.tu&&k<=(e.den||e.tu)&&(!e.lops.length||e.lops.some(l=>bo(l)===bo(lop)))&&(!e.mon||!mon||norm(mon).includes(norm(e.mon))||norm(e.mon).includes(norm(mon))))}
 let TKBS=store.get('tkbs',[]); // [{from, name, nLop, cells:[{cn,d,s,p,sub,t}]}]
 function tkbFor(w){let best=null;TKBS.forEach(t=>{if(t.from<=w&&(!best||t.from>best.from))best=t});return best}
 function renderTkb(){$('tkbInfo').innerHTML=TKBS.length?TKBS.slice().sort((a,b)=>a.from-b.from).map(t=>`<span class="chip">TKB từ tuần ${t.from}: ${t.nLop} lớp, ${t.cells.length} tiết · ${esc(t.name)} <a href="#" data-del="${t.from}" title="Xoá">✕</a></span>`).join(''):'<span class="muted">Chưa có TKB — phần mềm so với sổ tuần trước.</span>';
@@ -813,7 +840,7 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     if(!cells.length){alert('Không đọc được TKB. File cần dòng tiêu đề có cột "Thứ", "Tiết" và các cột tên lớp (6A1, 7A2…).');return}
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
-renderTkb();
+renderTkb();renderLich();
 renderTables();renderPpct();renderMap();
 </script>
 </body>
