@@ -477,7 +477,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
     if(P!=null&&/\b(xin ve|xin phep ve|ve som|cho ve|da ve|ra ve)\b/.test(norm(r.nx))){
       const daVang=String(r.vangRaw??'').replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'').split(/[,;\n]/).map(x=>norm(x.replace(/\(.*?\)/g,''))).filter(Boolean);
       const trongDsVang=ten=>{const w=norm(ten).split(' ').filter(Boolean);const k=w[w.length-1];return !!k&&daVang.some(v=>(' '+v+' ').includes(' '+k+' '))};
-      const txt=String(r.nx);const VE='(?:xin\\s+(?:phép\\s+)?về(?:\\s+sớm)?|về\\s+sớm|cho\\s+về|đã\\s+về|ra\\s+về)';
+      const txt=String(r.nx).normalize('NFC');const VE='(?:xin\\s+(?:phép\\s+)?về(?:\\s+sớm)?|về\\s+sớm|cho\\s+về|đã\\s+về|ra\\s+về)';
       let ten=[];const sau=txt.match(new RegExp(VE+'\\s*[:\\-–]\\s*([^.;]+)','i')),truoc=txt.match(new RegExp('([^.;:]*?)\\s*'+VE,'i'));
       const tachTen=s=>s.split(/\s*(?:,|\bvà\b|\+)\s*/i).map(x=>x.replace(/^(em|e|hs|học sinh|bạn)\s+/i,'').trim()).filter(x=>/^\p{Lu}/u.test(x)&&x.length<=40);
       // tên đứng ngay trước “xin về”: lấy ngược từ cuối các cụm giống tên người (mỗi chữ viết hoa, tối đa 4 chữ)
@@ -485,7 +485,14 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
       const tenCuoi=s=>{const p=s.split(/\s*(?:,|\bvà\b|\+|:)\s*/i).map(x=>x.trim()).filter(Boolean);const out=[];for(let i=p.length-1;i>=0;i--){if(laTen(p[i]))out.unshift(p[i].replace(/^(em|e|hs|học sinh|bạn)\s+/i,''));else break}return out};
       if(sau)ten=tachTen(sau[1]).filter(laTen);if(!ten.length&&truoc)ten=tenCuoi(truoc[1]);
       const so=(norm(txt).match(/(\d+)\s*(em|hs|hoc sinh|ban)\s*(xin|ve)/)||[])[1];
-      let n=ten.length?ten.filter(x=>!trongDsVang(x)).length:(so?+so:1);r.xinVe=n}
+      // HS trong danh sách vắng mà nhận xét có nhắc tên (họ tên đủ, 2 chữ cuối, hoặc tên kèm “em/hs” trước) → đã trừ ở số vắng rồi
+      const nxN=' '+norm(txt)+' ';
+      const vangCoTen=daVang.map(v=>v.replace(/^\d+\s+/,'').replace(/\s+(p|k|cp|kp|co phep|khong phep)$/,'').trim()).filter(v=>{if(!v)return false;const w=v.split(' ');
+        if(nxN.includes(' '+v+' '))return true;if(w.length>=2&&nxN.includes(' '+w.slice(-2).join(' ')+' '))return true;
+        const k=w[w.length-1];return new RegExp('\\b(em|e|hs|hoc sinh|ban) '+k+'\\b').test(nxN)||new RegExp('\\b'+k+' (xin|ve som|da ve|ra ve)\\b').test(nxN)}).length;
+      let n;if(ten.length){n=ten.filter(x=>!trongDsVang(x)).length}
+      else n=so?Math.max(0,+so-vangCoTen):(vangCoTen?0:1);
+      r.xinVe=n}
     // điểm
     if(r.hasDiem){const d=toNum(r.diemRaw);
       if(isBlank(r.diemRaw)){// Tiểu học: chỉ xếp loại (Tốt/Khá/Đạt…), không cho điểm số
