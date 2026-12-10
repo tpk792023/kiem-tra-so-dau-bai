@@ -607,6 +607,13 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   const lopTen=lop=>(ALL.find(r=>bo(r.lop)===bo(lop))||{}).lop||lop;
   KYSO.forEach(k=>ISSUES.push({lop:lopTen(k.lop),tuan:'Tuần '+k.tuan,ngay:'',tiet:'',mon:k.mon||'',gv:k.gv||(k.vaitro==='GVCN'?gvcnOf(k.lop):''),type:'phe',lv:'err',
     msg:k.vaitro==='GVBM'?`Chưa ký số sổ đầu bài tuần ${k.tuan} (môn ${k.mon})`:k.vaitro==='GVCN'?`GVCN chưa ký số sổ đầu bài tuần ${k.tuan} (GVBM đã ký đủ)`:`BGH chưa ký số sổ đầu bài tuần ${k.tuan}`,sortD:0,idx:-1}));
+  // dạy bù không ghi vào tiết 1 và tiết 5; nếu ghi thì nhận xét (hoặc tên bài) phải có chú thích dạy bù
+  {const CHU_THICH_BU=/\b(day bu|bu tiet|tiet bu|bu cho|bu ngay|bu thu|bu tuan|day thay|day bo sung)\b/;
+   live.forEach(r=>{if(r.tiet!==1&&r.tiet!==5)return;
+     const kb=r.day&&r.day.date?lichCho(r.lop,r.day.date,r.mon,'bu'):[];
+     if(!r.extra&&!kb.length)return; // không phải tiết dạy bù (tiết ghi thêm hoặc ngày đã khai báo dạy bù)
+     if(CHU_THICH_BU.test(norm(r.nx))||CHU_THICH_BU.test(norm(r.ten)))return;
+     add(r,'tiet','err',`Tiết dạy bù ghi vào tiết ${r.tiet} buổi ${String(r.buoi||'').toLowerCase()} — dạy bù không ghi tiết 1 và tiết 5; nếu ghi phải có chú thích trong nhận xét (vd “Dạy bù cho tiết … ngày …”)`+(kb.length?` (ngày khai báo dạy bù${kb[0].ghi?': '+kb[0].ghi:''})`:' (tiết ghi thêm)'))})}
   // một ngày tối đa 7 tiết (tính cả 2 buổi và tiết ghi thêm)
   group(recs.filter(r=>!r.empty&&r.day&&r.day.key),r=>r.lop+'|'+r.day.key).forEach(arr=>{if(arr.length>7){const f=arr[0];const kb=lichCho(f.lop,f.day.date,null,['bu','tang']);
     add(Object.assign({},f,{tiet:'',mon:'',gv:''}),'tiet',kb.length?'warn':'err',`Ngày ${f.day.label} lớp ${f.lop} ghi ${arr.length} tiết — một ngày tối đa 7 tiết (${['Sáng','Chiều'].map(b=>{const n=arr.filter(r=>r.buoi===b).length;return n?b.toLowerCase()+' '+n:''}).filter(Boolean).join(', ')})`+(kb.length?` — có khai báo ${kb.map(e=>LOAI_LICH[e.loai].toLowerCase()+(e.ghi?' ('+e.ghi+')':'')).join(', ')}, kiểm tra lại`:''))}});
