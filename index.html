@@ -311,6 +311,9 @@ const okTone=(r,t)=>!/(c|ch|p|t)$/.test(r)||t===2||t===5;
 const ABBR={ko:'không',khg:'không',kg:'không',dc:'được',đc:'được',vs:'với',ntn:'như thế nào',j:'gì',bik:'biết',nhìu:'nhiều',hok:'không',k:'không',ns:'nói',r:'rồi',mn:'mọi người',tg:'thời gian'};
 const SCI=new Set('tt alkene alkane alkyne alcohol ethylic ethanol methane ethylene acetic polymer ester nucleic gene genome moment momen euclid game logo robot mol oxide oxit acid axit base bazơ salt muối ion mol gen pin ozone carbon hydrogen oxygen nitrogen sodium potassium calcium magnesium iron copper zinc sulfur sulfuric hydrochloric chloride sulfate nitrate carbonate phosphate hydroxide metal kim loại newton joule watt volt ohm ampere pascal kelvin hertz enzyme protein lipid glucose vitamin virus dna rna lithium helium neon argon fluorine chlorine bromine iodine aluminium silicon phosphorus sulfur barium mercury silver gold lead tin manganese chromium nickel cobalt'.split(' '));
 const PHRASES=new Set(('tích cực,sôi nổi,nghiêm túc,chú ý,phát biểu,xây dựng,hăng hái,trật tự,chuẩn bị,đầy đủ,hoạt động,học tập,tiết học,giữa kì,giữa kỳ,cuối kì,cuối kỳ,học kì,học kỳ,kiểm tra,ôn tập,luyện tập,bài tập,thực hành,tham gia,chăm chỉ,ngoan ngoãn,lễ phép,tiếp thu,hiệu quả,sinh hoạt,trải nghiệm,hướng nghiệp,giáo dục,địa phương,nề nếp,chuyên cần,vệ sinh,sạch sẽ,thuộc bài,làm bài,học bài,nói chuyện,tập trung,nhận xét,đánh giá,sáng tạo,năng động,tự giác,tiến bộ,cố gắng,khá tốt,rất tốt,học sinh,giáo viên,các em,cả lớp,đa số,một số,nghe giảng,thảo luận,hợp tác,trình bày,tự tin,ghi chép,sách vở,đồ dùng,quy định,nội quy,đúng giờ,vắng mặt,có phép,không phép,ngữ văn,khoa học,tự nhiên,địa lí,địa lý,công nghệ,tin học,âm nhạc,mĩ thuật,mỹ thuật,thể chất,công dân,hỗn hợp,phương pháp,phương hướng,bảo quản,chế biến,thực phẩm,số nguyên,tích hợp,trách nhiệm,bài học,kiến thức,kĩ năng,kĩ thuật,kỹ thuật,kỹ năng,hiểu bài,mạnh dạn,lắng nghe,phát triển,nhiệt tình,hứng thú,tiết kiệm,chất lượng,hoàn thành,nhiệm vụ,yêu cầu,thực hiện,hướng dẫn,chưa tốt,tương đối,nội dung').split(','));
+// cụm viết ĐÚNG dù chỉ khác 1 dấu/1 chữ so với cụm quen ở trên (tứ giác ≠ tự giác…): không được báo
+const CUM_DUNG=new Set(('tứ giác,khóa học,khoá học,các lớp,nền nếp,chủ ý,danh giá,học kĩ,học kỹ,lặng nghe,bãi tập,từ nhiên,từ tin').split(','));
+let CUM_PPCT=new Set(); // cụm 2 tiếng có trong PPCT đã nạp cũng là viết đúng
 const REDUP=new Set('song song từ từ xa xa xanh xanh đo đỏ nho nhỏ chầm chậm rồi rồi tí tí chút chút'.split(' ').filter(w=>w.length>1));
 function ed1(a,b){if(a===b)return false;const la=a.length,lb=b.length;let i=0;while(i<la&&i<lb&&a[i]===b[i])i++;
   if(la===lb)return a.slice(i+1)===b.slice(i+1);if(la+1===lb)return a.slice(i)===b.slice(i+1);if(la===lb+1)return a.slice(i+1)===b.slice(i);return false}
@@ -335,7 +338,7 @@ function spellCheck(text,laNx){if(!text)return [];const white=new Set(S.white.to
     bad.push(`“${w}”`)}}
   // cụm 2 tiếng gần giống cụm quen dùng (bắt lỗi như “tích cự”, “sôi nỗi”, “giữa ký”)
   const ws=text.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
-  for(let i=0;i+1<ws.length;i++){const pr=ws[i]+' '+ws[i+1];if(PHRASES.has(pr))continue;
+  for(let i=0;i+1<ws.length;i++){const pr=ws[i]+' '+ws[i+1];if(PHRASES.has(pr)||CUM_DUNG.has(pr)||CUM_PPCT.has(pr))continue;
     for(const p of PHRASES){if(Math.abs(p.length-pr.length)>1||!ed1(pr,p))continue;
       const [a,b]=p.split(' ');if(ws[i]!==a&&ws[i+1]!==b)continue;
       if(p.length===pr.length&&strip(p)!==strip(pr))continue; // chỉ nhận sai dấu, hoặc thiếu/thừa 1 chữ
@@ -441,6 +444,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   const B=buildRecords();const ALL=B.recs,recs=ALL.filter(r=>!r.ref),{phe,pheSeen,cn,cnSeen,ktth,cnTxt,gvcnTen}=B;ISSUES=[];
   const add=(r,type,lv,msg)=>ISSUES.push({lop:r.lop,tuan:tuanLb(r.wk),ngay:r.day?r.day.label:'',tiet:r.tiet??'',mon:r.mon||'',gv:r.gv||'',type,lv,msg,src:r.src,rowNo:r.rowNo,sortD:r.day&&r.day.date?r.day.date.getTime():0,idx:r.idx??0});
   const usePpct=Object.keys(PPCT).length>0;
+  CUM_PPCT=new Set();Object.values(PPCT).forEach(t=>{const w=String(t).normalize('NFC').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);for(let i=0;i+1<w.length;i++)CUM_PPCT.add(w[i]+' '+w[i+1])});
   TEN_HS=new Set();ALL.forEach(r=>String(r.vangRaw??'').replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'').split(/[,;\n]/).forEach(n=>
     n.replace(/\(\s*[PK]\s*\)/gi,'').normalize('NFC').toLowerCase().split(/[^\p{L}]+/u).forEach(x=>{if(x)TEN_HS.add(x)})));
   for(const r of recs){
