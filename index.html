@@ -71,7 +71,8 @@ mark{background:var(--warn-soft);color:var(--err);border-radius:3px;padding:0 2p
 <header><div class="in">
   <h1>Kiểm tra sổ đầu bài</h1>
   <p>Nạp sổ đầu bài xuất từ vnEdu → phần mềm tự dò thiếu tiết, tên bài, nhận xét, chính tả, phê sổ, HS vắng và điểm tiết học.</p>
-</div></header>
+</div><div id="banTrang" style="font-size:13px;opacity:.85;margin-top:4px"></div></header>
+<div id="baoMoi" hidden style="position:sticky;top:0;z-index:999;background:#fff3cd;color:#5c4400;border-bottom:2px solid #e0a800;padding:10px 16px;text-align:center;font-size:15px"></div>
 <main>
 
 <section class="card noprint">
@@ -261,7 +262,9 @@ function renderMap(){const all=[];TABLES.forEach(t=>t.labels.forEach(l=>{if(l&&!
   $('mapGrid').innerHTML=FIELDS.map(([id,lb])=>{const cur=MAP[id]??'';const autoLb=auto[id]!=null?TABLES[0].labels[auto[id]]:'';
     return `<label>${lb}<select data-f="${id}"><option value="">${autoLb?'Tự nhận: '+esc(autoLb.slice(0,22)):'(không có)'}</option><option value="-"${cur==='-'?' selected':''}>— Không dùng —</option>${all.map(l=>`<option value="${esc(norm(l))}"${cur===norm(l)?' selected':''}>${esc(l.slice(0,40))}</option>`).join('')}</select></label>`}).join('');
   $('mapGrid').querySelectorAll('select').forEach(s=>s.onchange=()=>{MAP[s.dataset.f]=s.value;if(!s.value)delete MAP[s.dataset.f];store.set('map',MAP)})}
-function colsFor(t){const c=autoMap(t.labels);for(const id in MAP){const v=MAP[id];if(v==='-'){delete c[id];continue}const i=t.labels.findIndex(l=>norm(l)===v);if(i>=0)c[id]=i}return c}
+function colsFor(t){const c=autoMap(t.labels),c0={...c};for(const id in MAP){const v=MAP[id];if(v==='-'){delete c[id];continue}const i=t.labels.findIndex(l=>norm(l)===v);if(i>=0)c[id]=i}
+  if(c0.ref!=null)['phecn','gvcnten'].forEach(id=>{if(c[id]==null&&c0[id]!=null)c[id]=c0[id]}); // sổ lấy từ vnEdu: luôn đọc cột phê GVCN, tên GVCN
+  return c}
 
 /* ================= PPCT ================= */
 let PPCT=store.get('ppct',{}); // key mon|khoi|tiet -> ten
@@ -891,8 +894,19 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     if(!cells.length){alert('Không đọc được TKB. File cần dòng tiêu đề có cột "Thứ", "Tiết" và các cột tên lớp (6A1, 7A2…).');return}
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
+/* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
+const BAN='12/12/2026 – 13:45'; // đổi mỗi lần sửa trang
+$('banTrang').textContent='Bản cập nhật: '+BAN;
+let luotXem=0;
+async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
+  try{const t=await (await fetch(location.pathname+'?kt='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const BAN='([^']+)'/);if(!m||m[1]===BAN)return;
+    $('baoMoi').hidden=false;$('baoMoi').innerHTML='Trang đang mở là <b>bản cũ</b> ('+esc(BAN)+'), đã có bản mới ('+esc(m[1])+'). <button id="capNhat" class="primary">Cập nhật và kiểm tra lại</button>';
+    $('capNhat').onclick=()=>{try{if(TABLES.length)sessionStorage.setItem('ksdb_tam',JSON.stringify({TABLES,KYSO}))}catch(e){}location.replace(location.pathname+'?v='+Date.now())}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)xemBanMoi()});window.addEventListener('focus',xemBanMoi);setInterval(xemBanMoi,300000);xemBanMoi();
 renderTkb();renderLich();
 renderTables();renderPpct();renderMap();
+// vừa cập nhật bản mới: nạp lại sổ đang xem dở
+try{const d=sessionStorage.getItem('ksdb_tam');if(d){sessionStorage.removeItem('ksdb_tam');const o=JSON.parse(d);TABLES=o.TABLES||[];KYSO=o.KYSO||[];renderTables();renderMap();if(TABLES.length)runCheck()}}catch(e){}
 </script>
 </body>
 </html>
