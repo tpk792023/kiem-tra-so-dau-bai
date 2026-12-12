@@ -71,7 +71,7 @@ mark{background:var(--warn-soft);color:var(--err);border-radius:3px;padding:0 2p
 <header><div class="in">
   <h1>Kiểm tra sổ đầu bài</h1>
   <p>Nạp sổ đầu bài xuất từ vnEdu → phần mềm tự dò thiếu tiết, tên bài, nhận xét, chính tả, phê sổ, HS vắng và điểm tiết học.</p>
-</div><div id="banTrang" style="font-size:13px;opacity:.85;margin-top:4px"></div></header>
+<div id="banTrang" style="font-size:13px;opacity:.85;margin-top:4px"></div></div></header>
 <div id="baoMoi" hidden style="position:sticky;top:0;z-index:999;background:#fff3cd;color:#5c4400;border-bottom:2px solid #e0a800;padding:10px 16px;text-align:center;font-size:15px"></div>
 <main>
 
@@ -262,8 +262,8 @@ function renderMap(){const all=[];TABLES.forEach(t=>t.labels.forEach(l=>{if(l&&!
   $('mapGrid').innerHTML=FIELDS.map(([id,lb])=>{const cur=MAP[id]??'';const autoLb=auto[id]!=null?TABLES[0].labels[auto[id]]:'';
     return `<label>${lb}<select data-f="${id}"><option value="">${autoLb?'Tự nhận: '+esc(autoLb.slice(0,22)):'(không có)'}</option><option value="-"${cur==='-'?' selected':''}>— Không dùng —</option>${all.map(l=>`<option value="${esc(norm(l))}"${cur===norm(l)?' selected':''}>${esc(l.slice(0,40))}</option>`).join('')}</select></label>`}).join('');
   $('mapGrid').querySelectorAll('select').forEach(s=>s.onchange=()=>{MAP[s.dataset.f]=s.value;if(!s.value)delete MAP[s.dataset.f];store.set('map',MAP)})}
-function colsFor(t){const c=autoMap(t.labels),c0={...c};for(const id in MAP){const v=MAP[id];if(v==='-'){delete c[id];continue}const i=t.labels.findIndex(l=>norm(l)===v);if(i>=0)c[id]=i}
-  if(c0.ref!=null)['phecn','gvcnten'].forEach(id=>{if(c[id]==null&&c0[id]!=null)c[id]=c0[id]}); // sổ lấy từ vnEdu: luôn đọc cột phê GVCN, tên GVCN
+function colsFor(t){const c=autoMap(t.labels);if(c.ref!=null&&c.phecn!=null&&c.gvcnten!=null)return c; // sổ lấy từ vnEdu: tên cột cố định, không dùng phần Ghép cột chọn tay (chỉ dành cho file Excel)
+  for(const id in MAP){const v=MAP[id];if(v==='-'){delete c[id];continue}const i=t.labels.findIndex(l=>norm(l)===v);if(i>=0)c[id]=i}
   return c}
 
 /* ================= PPCT ================= */
@@ -725,7 +725,7 @@ function renderCnBang(){const soT=x=>+(x.wk.match(/\d+/)||[0])[0];const A=CN_BAN
   $('cnBang').innerHTML=`<details${chua.length?' open':''}><summary><b>Ý kiến nhận xét của GVCN:</b> ${chua.length?`<b style="color:var(--err)">${chua.length} sổ chưa ghi</b>`:'<b>tất cả đã ghi</b>'} / ${A.length} sổ</summary>`+
     tuans.map(w=>{const ds=A.filter(x=>x.wk===w),c=ds.filter(x=>!x.txt),d=ds.filter(x=>x.txt);return `<div style="margin:8px 0"><b>${esc(w.charAt(0).toUpperCase()+w.slice(1))}</b>${ds[0].ref?' <span class="muted small">(tuần lấy kèm)</span>':''}: `+
       (c.length?`<span style="color:var(--err)">chưa ghi ${c.length} lớp</span> — `+c.map(x=>`<span class="chip">${esc(x.lop)}${x.gv?' · '+esc(x.gv):''}</span>`).join(''):'đủ')+
-      (d.length?`<div class="muted small">Đã ghi: ${d.map(x=>`<span title="${esc(x.txt).replace(/"/g,'&quot;')}">${esc(x.lop)}</span>`).join(', ')}</div>`:'')+'</div>'}).join('')+'</details>'}
+      (d.length?`<div class="muted small">Đã ghi: ${d.map(x=>`<b>${esc(x.lop)}</b> “${esc(x.txt.length>70?x.txt.slice(0,70)+'…':x.txt)}”`).join(' · ')}</div>`:'')+'</div>'}).join('')+'</details>'}
 function showResult(){$('result').hidden=false;renderCnBang();
   const e=ISSUES.filter(i=>i.lv==='err').length,w=ISSUES.length-e;
   $('summaryText').innerHTML=`Đã rà <b>${STATS.rows}</b> tiết của <b>${STATS.lops.length}</b> lớp (${esc(STATS.lops.join(', '))}). Phát hiện <b style="color:var(--err)">${e} lỗi</b> và <b style="color:var(--warn)">${w} chỗ cần xem lại</b>.`;
@@ -895,7 +895,7 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
 /* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
-const BAN='12/12/2026 – 13:45'; // đổi mỗi lần sửa trang
+const BAN='12/12/2026 – 14:00'; // đổi mỗi lần sửa trang
 $('banTrang').textContent='Bản cập nhật: '+BAN;
 let luotXem=0;
 async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
