@@ -540,8 +540,9 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
      if(o.somon&&!c.somon){c.somon=o.somon;c.mon=o.somon}if(o.mon&&!c.mon)c.mon=o.mon;
      if(o.gv&&(!c.gv||(o.src==='tuan'&&!c.gvSo))){c.gv=o.gv;if(o.src==='tuan')c.gvSo=1} // tên đầy đủ trong sổ tuần trước được ưu tiên hơn tên ghép từ TKB
      c.why.push(o.why)};
-   const hasTkb=new Set();
+   const hasTkb=new Set(),tkCnt=new Map();const grpM=m=>{const s=subjCode(m);return s==='SH'?'HDTN':s};
    checked.forEach(key=>{const [lop,ws]=key.split('|');const w=+ws;const tk=tkbFor(w);if(!tk)return;if(tk.cells.some(c=>c.cn===lop))hasTkb.add(key);
+     tk.cells.filter(c=>c.cn===lop).forEach(c=>{const k2=lop+'|'+w+'|'+grpM(c.sub);tkCnt.set(k2,(tkCnt.get(k2)||0)+1)});
      tk.cells.filter(c=>c.cn===lop).forEach(c=>{const wd=c.d+2,buoi=c.s==='C'?'Chiều':'Sáng',tiet=c.p+1;
        if(norm(c.sub).startsWith('chao co')&&![1,2,3,4,5,6,7,8,9,10].some(t=>slot.get(lop+'|'+w+'|'+wd+'|'+buoi+'|'+t)))return; // lớp không học buổi đó
        const gv=c.t?gvFull(lop,c.t,c.sub):'';addC(lop,w,wd,buoi,tiet,{src:'tkb',mon:c.sub,gv,why:`TKB từ tuần ${tk.from} là ${c.sub}${c.t?' – '+c.t:''}`})})});
@@ -549,7 +550,18 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
      addC(p.lop,w,p._wd,p.buoi,p.tiet,{src:'tuan',somon:p.mon,gv:p.gv,why:`sổ tuần ${p.tuanNum} là ${p.mon}${p.gv?' – '+p.gv:''}`})});
    // chỉ báo khi số tiết PPCT của môn đó bị nhảy (tiết trước → tiết sau thiếu số)
    const ord=(w,wd,buoi,t)=>w*1000+wd*100+(buoi==='Chiều'?50:0)+(+t||0);
-   cand.forEach(c=>{if(!c.tw)return; // phải có trong sổ tuần trước
+   cand.forEach(c=>{
+     // chỉ có TKB (không có sổ tuần trước): tuần này môn đó ghi ít tiết hơn TKB → báo GV chưa ghi sổ (đổi tiết, dời ô mà đủ số tiết thì thôi)
+     if(!c.tw&&c.tk){const g=grpM(c.mon);if(g==='CC'||subjCode(c.mon)==='SH')return; // Sinh hoạt lớp: đã có kiểm tra riêng ở phần GVCN
+       let ngay='';if(monday[c.w]){const d=new Date(monday[c.w]);d.setDate(d.getDate()+c.wd-2);ngay=fmt(d)}
+       const homNay=new Date();homNay.setHours(0,0,0,0);const pd=ngay?parseDay(ngay):null;if(pd&&pd.date&&pd.date>=homNay)return;
+       const can=tkCnt.get(c.lop+'|'+c.w+'|'+g)||0;
+       const co=ALL.filter(r=>r.lop===c.lop&&r.tuanNum===c.w&&!r.empty&&grpM(r.mon)===g).length;
+       if(co>=can)return;
+       tkbMiss.add(c.lop+'|'+ngay+'|'+c.buoi+'|'+c.tiet);
+       ISSUES.push({lop:c.lop,tuan:'Tuần '+c.w,ngay,tiet:c.tiet,mon:c.mon,gv:c.gv,type:'tiet',lv:'err',
+         msg:`Chưa ghi sổ tiết ${c.tiet} buổi ${c.buoi.toLowerCase()} ${c.wd===8?'Chủ nhật':'thứ '+c.wd} — theo ${c.why.join('; ')}; tuần này môn ${c.mon} mới ghi ${co}/${can} tiết theo TKB`,sortD:ngay?parseDay(ngay).date.getTime():0,idx:-1});return}
+     if(!c.tw)return; // phải có trong sổ tuần trước
      if(hasTkb.has(c.lop+'|'+c.w)&&!c.tk)return; // có TKB cho tuần này thì TKB cũng phải có tiết đó
      const pos=ord(c.w,c.wd,c.buoi,c.tiet);
      const pool=ALL.filter(r=>r.lop===c.lop&&!r.empty&&r.ppct>0&&r._wd!=null&&r.tuanNum!=null&&!isNgoaiPpct(r.ten)&&
@@ -677,8 +689,11 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
    if(S.spell)Object.entries(cnTxt).forEach(([k,txt])=>{const [lop,wk]=k.split('|');const m=txt.match(/^([\s\S]*?)\s*\(([^()]*)\)\s*$/);const body=m?m[1]:txt,nguoi=m?m[2]:'';
      const b=spellCheck(body,true);if(b.length)ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:nguoi||tenCN(lop),type:'ct',lv:'warn',msg:'Phê GVCN: '+b.join(', '),sortD:0,idx:-1})})}
   // phê sổ theo tuần
+  // ý kiến ghi ở ô GVCN mà người ký không phải GVCN của lớp (vd chỉ BGH đã phê) → đó là phê của BGH, GVCN vẫn chưa nhận xét
+  Object.keys(cn).forEach(k=>{const lop=k.split('|')[0];const t=cnTxt[k]||'';const m=t.match(/\(([^()]*)\)\s*$/);const nguoi=m?m[1].trim():'';const cnT=gvcnTen[lop];
+    if(nguoi&&cnT&&!sameGv(nguoi,cnT)){delete cn[k];delete cnTxt[k];if(pheSeen[k])phe[k]=1}});
   Object.keys(pheSeen).forEach(k=>{if(!phe[k]){const [lop,wk]=k.split('|');ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:'',type:'phe',lv:'err',msg:`BGH chưa phê sổ ${wk}`,sortD:0,idx:-1})}});
-  Object.keys(cnSeen).forEach(k=>{if(!cn[k]){const [lop,wk]=k.split('|');ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:'',type:'phe',lv:'err',msg:`GVCN chưa nhận xét ${wk}`,sortD:0,idx:-1})}});
+  Object.keys(cnSeen).forEach(k=>{if(!cn[k]){const [lop,wk]=k.split('|');ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:gvcnTen[lop]||'',type:'phe',lv:'err',msg:`GVCN chưa ghi “Ý kiến nhận xét của giáo viên chủ nhiệm lớp” ${wk}`+(gvcnTen[lop]?` — GVCN: ${gvcnTen[lop]}`:''),sortD:0,idx:-1})}});
   Object.entries(ktth).forEach(([k,v])=>{const n=parseInt(v,10);if(n>0){const [lop,wk]=k.split('|');ISSUES.push({lop,tuan:tuanLb(wk),ngay:'',tiet:'',mon:'',gv:'',type:'tiet',lv:'err',msg:`vnEdu báo ${n} tiết không thực hiện ${wk} ${v.replace(/^\d+\s*/,'')} — có tiết trong TKB chưa ghi sổ`,sortD:0,idx:-1})}});
   ISSUES.sort((a,b)=>a.lop.localeCompare(b.lop,'vi',{numeric:true})||a.sortD-b.sortD||a.idx-b.idx||((+a.tiet||0)-(+b.tiet||0)));
   // thống kê GV

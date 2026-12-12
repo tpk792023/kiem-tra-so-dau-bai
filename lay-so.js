@@ -1,7 +1,7 @@
 (function(){
 /* Nút "Lấy sổ đầu bài" chạy trên trang vnEdu: chỉ ĐỌC sổ, không sửa gì. */
 var CS=document.currentScript;var BASE=CS&&CS.src?CS.src.split('lay-so.js')[0]:'https://tpk792023.github.io/kiem-tra-so-dau-bai/';
-var VER='2026-11-26a'; /* đổi số này mỗi lần sửa để khung cũ trên trang được thay bằng khung mới */
+var VER='2026-12-12a'; /* đổi số này mỗi lần sửa để khung cũ trên trang được thay bằng khung mới */
 if(window.__ksdbPanel&&document.body.contains(window.__ksdbPanel)){if(window.__ksdbVer===VER){window.__ksdbPanel.style.display='block';return}window.__ksdbPanel.remove()}
 window.__ksdbVer=VER;
 if(typeof Ext==='undefined'){alert('Thầy cô mở trang vnEdu (Sổ đầu bài → Chi tiết sổ đầu bài) rồi mới bấm nút này.');return}
@@ -29,7 +29,9 @@ function grab(){
   var foot=i>=0?s.slice(i+24,j>i?j:undefined):'';var parts=[],re=/([\s\S]*?)Người ký:\s*([^\n]*)/g,mm;
   while((mm=re.exec(foot))){parts.push({text:mm[1].replace(/[.…]{3,}/g,' ').replace(/\s+/g,' ').trim(),ky:mm[2].trim()})}
   var gvcn=parts.length>1?parts[0]:null,bgh=parts.length>1?parts[1]:null;
-  if(parts.length===1){var shl=rows.filter(function(r){return /sinh ho[aạ]t/i.test(r[5])&&r[14]}).map(function(r){return r[14]})[0];
+  var nm=function(x){return String(x||'').normalize('NFC').toLowerCase().replace(/\s+/g,' ').trim()};var cnName=nm(GVCN[String(lop||'').replace(/\s+/g,'').toUpperCase()]);
+  if(parts.length===1&&cnName&&parts[0].ky){var k1=nm(parts[0].ky);if(k1===cnName||cnName.endsWith(' '+k1)||k1.endsWith(' '+cnName))gvcn=parts[0];else bgh=parts[0]} /* biết tên GVCN: người ký là GVCN thì là ý kiến GVCN, khác thì là BGH */
+  else if(parts.length===1){var shl=rows.filter(function(r){return /sinh ho[aạ]t/i.test(r[5])&&r[14]}).map(function(r){return r[14]})[0];
     if(/GVCN|thống nhất|đồng ý/i.test(parts[0].text)||(shl&&shl!==parts[0].ky))bgh=parts[0];else gvcn=parts[0]}
   var kt=s.match(/Tổng số tiết không thực hiện:\s*(\d+)[^(\n]*(\([^)]*\))?/);
   rows.forEach(function(r,k){if(k){r.push('','','');return}r.push(gvcn&&gvcn.text?gvcn.text+' ('+gvcn.ky+')':'',bgh&&bgh.text?bgh.text+' ('+bgh.ky+')':'',kt?(+kt[1]?kt[1]+' '+(kt[2]||''):'0'):'')});
