@@ -914,11 +914,11 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
 /* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
-const BAN='19/12/2026 – 12:24'; // đổi mỗi lần sửa trang
+const BAN='19/12/2026 – 12:40'; // đổi mỗi lần sửa trang
 $('banTrang').textContent='Bản cập nhật: '+BAN;
 let luotXem=0;
 async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
-  try{const t=await (await fetch(location.pathname+'?kt='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const BAN='19/12/2026 – 12:24']+)'/);if(!m||m[1]===BAN)return;
+  try{const t=await (await fetch(location.pathname+'?kt='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const BAN='([^']+)'/);if(!m||m[1]===BAN)return;
     $('baoMoi').hidden=false;$('baoMoi').innerHTML='Trang đang mở là <b>bản cũ</b> ('+esc(BAN)+'), đã có bản mới ('+esc(m[1])+'). <button id="capNhat" class="primary">Cập nhật và kiểm tra lại</button>';
     $('capNhat').onclick=()=>{try{if(TABLES.length)sessionStorage.setItem('ksdb_tam',JSON.stringify({TABLES,KYSO}))}catch(e){}location.replace(location.pathname+'?v='+Date.now())}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)xemBanMoi()});window.addEventListener('focus',xemBanMoi);setInterval(xemBanMoi,300000);xemBanMoi();
