@@ -452,6 +452,9 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   CUM_PPCT=new Set();Object.values(PPCT).forEach(t=>{const w=String(t).normalize('NFC').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);for(let i=0;i+1<w.length;i++)CUM_PPCT.add(w[i]+' '+w[i+1])});
   TEN_HS=new Set();ALL.forEach(r=>String(r.vangRaw??'').replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'').split(/[,;\n]/).forEach(n=>
     n.replace(/\(\s*[PK]\s*\)/gi,'').normalize('NFC').toLowerCase().split(/[^\p{L}]+/u).forEach(x=>{if(x)TEN_HS.add(x)})));
+  // số HS vắng chưa ghi tên (sổ vnEdu ghi “Vắng: N – họ tên (P)…”)
+  const thieuTen=r=>{const m=String(r.vangRaw??'').match(/^\s*v[ắa]ng\s*:\s*(\d+)\s*(?:[–-]\s*(.*))?$/i);if(!m)return 0;
+    const n=(m[2]||'').split(/[,;\n]/).filter(x=>/\p{L}/u.test(x.replace(/\(.*?\)/g,''))).length;return Math.max(0,+m[1]-n)};
   for(const r of recs){
     if(r.empty){if(S.empty)add(r,'tiet','err','Tiết trống: chưa ghi môn và tên bài');continue}
     // tên bài
@@ -480,43 +483,19 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
     else{const v=parseVang(r.vangRaw);if(v){P=v.P;K=v.K;U=v.U}}
     if(r.hasVang&&P==null)add(r,'vang','err','Chưa ghi số học sinh vắng (không vắng thì ghi 0)');
     r.tot=P==null?null:P+K+U;r.P=P;r.K=K;r.U=U;
-    // HS xin về giữa tiết (nhận xét ghi “… xin về”, “về sớm”) không nằm trong số vắng: tính thêm như vắng có phép (trừ thêm 1 điểm/HS).
-    // Vd vắng 2 có phép + 1 em xin về → trừ 3 → tối đa 17. HS xin về đã có tên trong danh sách vắng thì không tính lại.
-    r.xinVe=0;
-    if(P!=null&&/\b(xin ve|xin phep ve|ve som|cho ve|da ve|ra ve)\b/.test(norm(r.nx))){
-      const daVang=String(r.vangRaw??'').replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'').split(/[,;\n]/).map(x=>norm(x.replace(/\(.*?\)/g,''))).filter(Boolean);
-      const trongDsVang=ten=>{const w=norm(ten).split(' ').filter(Boolean);const k=w[w.length-1];return !!k&&daVang.some(v=>(' '+v+' ').includes(' '+k+' '))};
-      const txt=String(r.nx).normalize('NFC');const VE='(?:xin\\s+(?:phép\\s+)?về(?:\\s+sớm)?|về\\s+sớm|cho\\s+về|đã\\s+về|ra\\s+về)';
-      let ten=[];const sau=txt.match(new RegExp(VE+'\\s*[:\\-–]\\s*([^.;]+)','i')),truoc=txt.match(new RegExp('([^.;:]*?)\\s*'+VE,'i'));
-      const tachTen=s=>s.split(/\s*(?:,|\bvà\b|\+)\s*/i).map(x=>x.replace(/^(em|e|hs|học sinh|bạn)\s+/i,'').trim()).filter(x=>/^\p{Lu}/u.test(x)&&x.length<=40);
-      // tên đứng ngay trước “xin về”: lấy ngược từ cuối các cụm giống tên người (mỗi chữ viết hoa, tối đa 4 chữ)
-      const laTen=x=>{const w=x.replace(/^(em|e|hs|học sinh|bạn)\s+/i,'').trim().split(/\s+/);return w.length>=1&&w.length<=4&&w.every(t=>/^\p{Lu}/u.test(t))};
-      const tenCuoi=s=>{const p=s.split(/\s*(?:,|\bvà\b|\+|:)\s*/i).map(x=>x.trim()).filter(Boolean);const out=[];for(let i=p.length-1;i>=0;i--){if(laTen(p[i]))out.unshift(p[i].replace(/^(em|e|hs|học sinh|bạn)\s+/i,''));else break}return out};
-      if(sau)ten=tachTen(sau[1]).filter(laTen);if(!ten.length&&truoc)ten=tenCuoi(truoc[1]);
-      const so=(norm(txt).match(/(\d+)\s*(em|hs|hoc sinh|ban)\s*(xin|ve)/)||[])[1];
-      // HS trong danh sách vắng mà nhận xét có nhắc tên (họ tên đủ, 2 chữ cuối, hoặc tên kèm “em/hs” trước) → đã trừ ở số vắng rồi
-      const nxN=' '+norm(txt)+' ';
-      // tên gọi (chữ cuối của họ tên, đúng dấu) viết hoa trong nhận xét, vd “Tốt (Khôi bệnh xin về)” với vắng “Nguyễn Đăng Khôi (P)”
-      const tenGoiRaw=String(r.vangRaw??'').normalize('NFC').replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'').split(/[,;\n]/).filter(x=>norm(x.replace(/\(.*?\)/g,''))).map(x=>x.replace(/\(.*?\)/g,'').trim().split(/\s+/).pop()||'');
-      const coTenGoi=g=>!!g&&/^\p{Lu}/u.test(g)&&new RegExp('(^|[^\\p{L}])'+g.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}])','u').test(txt);
-      const vangCoTen=daVang.map(v=>v.replace(/^\d+\s+/,'').replace(/\s+(p|k|cp|kp|co phep|khong phep)$/,'').trim()).filter((v,i)=>{if(!v)return false;const w=v.split(' ');
-        if(nxN.includes(' '+v+' '))return true;if(w.length>=2&&nxN.includes(' '+w.slice(-2).join(' ')+' '))return true;if(coTenGoi(tenGoiRaw[i]))return true;
-        const k=w[w.length-1];return new RegExp('\\b(em|e|hs|hoc sinh|ban) '+k+'\\b').test(nxN)||new RegExp('\\b'+k+' (xin|ve som|da ve|ra ve)\\b').test(nxN)}).length;
-      let n;if(ten.length){n=ten.filter(x=>!trongDsVang(x)).length}
-      else n=so?Math.max(0,+so-vangCoTen):(vangCoTen?0:1);
-      r.xinVe=n}
+    // Trừ điểm theo đúng số vắng GV khai báo ở cột HS vắng; HS “xin về” ghi ở nhận xét KHÔNG tính thêm.
     // điểm
     if(r.hasDiem){const d=toNum(r.diemRaw);
       if(isBlank(r.diemRaw)){// Tiểu học: chỉ xếp loại (Tốt/Khá/Đạt…), không cho điểm số
         if(!r.loai)add(r,'diem','err',+r.khoi>=1&&+r.khoi<=5?'Chưa xếp loại tiết học':'Chưa cho điểm tiết học');
         else if(!['Tốt','Khá','Đạt','Yếu'].includes(normLoai(r.loai)))add(r,'diem','warn',`Xếp loại tiết học “${r.loai}” không đúng mức (Tốt/Khá/Đạt/Chưa đạt)`)}
       else if(d==null||d<0||d>S.max)add(r,'diem','err',`Điểm “${r.diemRaw}” không hợp lệ (thang 0–${S.max})`);
-      else{if(P!=null){const ded=Math.min(S.maxDed,(P+r.xinVe)*S.dP+K*S.dK+U*S.dU);const cap=S.max-ded;
-          if(d>cap+1e-9){const parts=[];if(P)parts.push(P+' có phép');if(r.xinVe)parts.push(r.xinVe+' HS xin về (tính như có phép)');if(K)parts.push(K+' không phép');if(U)parts.push(U+' chưa rõ phép');
+      else{if(P!=null){const ded=Math.min(S.maxDed,P*S.dP+K*S.dK+U*S.dU);const cap=S.max-ded;
+          if(d>cap+1e-9){const parts=[];if(P)parts.push(P+' có phép');if(K)parts.push(K+' không phép');if(U)parts.push(U+' chưa rõ phép');
             add(r,'diem','err',`Cho điểm sai số HS vắng: vắng ${parts.join(', ')} → phải trừ ${ded} điểm, tối đa ${cap}, đã cho ${d}`)}
-          else if(d<cap-1e-9&&r.nx&&!LYDO_TRU.test(norm(r.nx)))
+          else if(d<cap-U*Math.max(0,S.dK-S.dU)-1e-9&&r.nx&&!LYDO_TRU.test(norm(r.nx))&&!/\b(xin (phep )?ve|ve som|cho ve|da ve|ra ve)\b/.test(norm(r.nx))) // vắng chưa rõ phép: trừ như không phép cũng được
             add(r,'diem','err',`Cho ${d} điểm (thấp hơn ${cap}${ded?' sau khi trừ vắng':', không HS vắng'}) nhưng nhận xét “${r.nx}” không ghi lý do trừ điểm`);
-          if(U&&d<=cap+1e-9)add(r,'vang','warn',`Ghi vắng ${U} HS nhưng không rõ có phép hay không phép (“${r.vangRaw}”)`)}
+          if(U&&d<=cap+1e-9&&!thieuTen(r))add(r,'vang','warn',`Ghi vắng ${U} HS nhưng không rõ có phép hay không phép (“${r.vangRaw}”)`)}
         if(r.hasLoai){const want=loaiOf(d);const got=normLoai(r.loai);if(!r.loai)add(r,'diem','err','Chưa ghi xếp loại tiết học');else if(got!==want)add(r,'diem','err',`Xếp loại sai: ${d} điểm phải là ${want}, đã ghi “${r.loai}”`)}}}
     else if(r.hasLoai&&!r.loai)add(r,'diem','err','Chưa xếp loại tiết học');
   }
@@ -632,7 +611,12 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   const VAO_LOP=/\b(da vao|vao lop|vao hoc|vao tiet|vao lai|vao sau|vao muon|vao tre|quay lai|tro lai|tro vao|di hoc lai|co mat|da den|den lop|den muon|den tre|den sau|di tre|di muon|tre|muon|ve lop|da ve)\b/;
   group(live.filter(r=>r.tot!=null&&r.day&&r.tiet!=null),r=>r.lop+'|'+r.day.key+'|'+r.buoi).forEach(arr=>{
     arr.sort((a,b)=>a.tiet-b.tiet||a.idx-b.idx);
-    for(let i=1;i<arr.length;i++){const p=arr[i-1],r=arr[i];if(r.tot===p.tot)continue;
+    // khai báo vắng mà chưa ghi tên HS: báo lỗi, kèm kết quả trừ điểm đúng hay chưa
+    arr.forEach((r,i)=>{const n=thieuTen(r);if(!n)return;const p=arr[i-1],d=r.hasDiem&&!isBlank(r.diemRaw)?toNum(r.diemRaw):null;
+      const cap=S.max-Math.min(S.maxDed,r.P*S.dP+r.K*S.dK+r.U*S.dU);
+      add(r,'vang','err',`${p&&p.tot!==r.tot?`Tiết ${p.tiet} vắng ${p.tot}, tiết ${r.tiet} vắng ${r.tot}`:`Khai báo vắng ${r.tot}`} nhưng chưa ghi tên ${n===r.tot?'HS vắng':n+' HS vắng'}`+
+        (d==null?'':d>cap+1e-9?`; điểm trừ chưa đúng: đã cho ${d}, tối đa ${cap}`:`; điểm ${d} đã trừ đủ theo số vắng`))});
+    for(let i=1;i<arr.length;i++){const p=arr[i-1],r=arr[i];if(r.tot===p.tot||thieuTen(r))continue;
       const nx=norm(r.nx);const before=new Set(vNames(p).map(norm));const moi=vNames(r).filter(n=>!before.has(norm(n)));
       const ten=n=>{const w=norm(n).split(' ');return [w.slice(-1)[0],w.slice(-2).join(' ')]};
       const coTen=moi.length&&moi.every(n=>ten(n).some(t=>t&&(' '+nx+' ').includes(' '+t+' ')));
@@ -914,7 +898,7 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
 /* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
-const BAN='19/12/2026 – 12:40'; // đổi mỗi lần sửa trang
+const BAN='19/12/2026 – 12:40 (b)'; // đổi mỗi lần sửa trang
 $('banTrang').textContent='Bản cập nhật: '+BAN;
 let luotXem=0;
 async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
