@@ -596,13 +596,23 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
     group(fil,r=>r.tiet).forEach((a,t)=>{if(a.length>1)add(a[1],'tiet','warn',`Tiết ${t} ghi ${a.length} lần trong cùng buổi`)})});
   // nhảy/trùng tiết PPCT. Tiết do GV khác dạy thay (cùng lớp, cùng phân môn) vẫn tính là đã ghi, không báo bỏ sót
   const daGhi=new Set();ALL.forEach(r=>{if(!r.empty&&r.ppct&&r.mon)daGhi.add(r.lop+'|'+(phanMon(r)||monKey(r.mon))+'|'+r.ppct)});
-  group(live.filter(r=>r.ppct&&r.mon&&!isNgoaiPpct(r.ten)),r=>r.lop+'|'+(phanMon(r)||monKey(r.mon))+'|'+norm(r.gv)).forEach(arr=>{
+  // So cả với tuần lấy kèm. Môn có nhiều mạch PPCT song song (HĐTN, GD địa phương, sinh hoạt) hoặc không rõ phân môn thì so riêng từng GV.
+  const khoaPm=r=>r.lop+'|'+(phanMon(r)||monKey(r.mon)),nhieuMach=r=>phanMon(r)===null||/\b(trai nghiem|hdtn|dia phuong|sinh hoat|shcn|shl|chao co)\b/.test(norm(r.mon));
+  const luc=r=>(r.wk?tuanLb(r.wk)+' ':'')+(r.day?'('+r.day.label+')':'dòng '+r.rowNo);
+  group(ALL.filter(r=>!r.empty&&r.ppct&&r.mon&&!isNgoaiPpct(r.ten)),r=>khoaPm(r)+(nhieuMach(r)?'|'+norm(r.gv):'')).forEach(arr=>{
     arr.sort((a,b)=>((a.day&&a.day.date?a.day.date:0)-(b.day&&b.day.date?b.day.date:0))||a.idx-b.idx);
-    for(let i=1;i<arr.length;i++){const p=arr[i-1].ppct,c=arr[i].ppct;
-      if(c===p)add(arr[i],'tiet','warn',`Trùng tiết PPCT ${c} (đã ghi ở ${arr[i-1].day?arr[i-1].day.label:'dòng '+arr[i-1].rowNo})`);
-      else if(c>p+1&&p>0){const kp=arr[i].lop+'|'+(phanMon(arr[i])||monKey(arr[i].mon))+'|';const sot=[];for(let t=p+1;t<c;t++)if(!daGhi.has(kp+t))sot.push(t);
-        if(sot.length)add(arr[i],'tiet','err',`Bỏ sót tiết PPCT ${sot.length===1?sot[0]:sot[sot.length-1]-sot[0]+1===sot.length?sot[0]+'–'+sot[sot.length-1]:sot.join(', ')} môn ${arr[i].mon} (trước là tiết ${p}, sau là tiết ${c})`)}
-      else if(c<p)add(arr[i],'tiet','warn',`Tiết PPCT ${c} ghi sau tiết ${p} — kiểm tra lại thứ tự`)}});
+    const bao=(r,lv,msg)=>{if(!r.ref)add(r,'tiet',lv,msg)};let t=arr[0]; // t: tiết liền trước ghi đúng thứ tự
+    for(let i=1;i<arr.length;i++){const r=arr[i],p=t.ppct,c=r.ppct,sau=arr[i+1]?arr[i+1].ppct:null;
+      const saiSo=dung=>`Ghi sai tiết PPCT môn ${r.mon}: ${luc(t)} đã ghi tiết ${p}, ${luc(r)} lại ghi tiết ${c} — đúng ra là tiết ${dung}`;
+      if(c===p){bao(r,'warn',`Trùng tiết PPCT ${c} (đã ghi ở ${t.day?t.day.label:'dòng '+t.rowNo})`);t=r}
+      else if(c>p+1&&p>0){
+        if(c-p>3&&sau===p+1){bao(r,'err',saiSo(p+1));continue} // nhảy vọt rồi tiết sau lại đúng thứ tự: chỉ tiết này ghi sai số
+        const sot=[];for(let x=p+1;x<c;x++)if(!daGhi.has(khoaPm(r)+'|'+x))sot.push(x);
+        if(sot.length)bao(r,'err',`Bỏ sót tiết PPCT ${sot.length===1?sot[0]:sot[sot.length-1]-sot[0]+1===sot.length?sot[0]+'–'+sot[sot.length-1]:sot.join(', ')} môn ${r.mon} (trước là tiết ${p}, sau là tiết ${c})`);t=r}
+      else if(c<p){
+        if(p-c>3){bao(r,'err',saiSo(p+1));if(sau===c+1)t=r;else if(sau===p+2)t=Object.assign({},r,{ppct:p+1})} // lùi xa: ghi sai số; các tiết sau vẫn so với số đúng
+        else bao(r,'warn',`Tiết PPCT ${c} ghi sau tiết ${p} — kiểm tra lại thứ tự`)} // lùi ít: có thể dạy bù
+      else t=r}});
   // vắng khác các tiết khác trong ngày
   // so với tiết liền trước trong cùng buổi: tăng số vắng mà không ghi tên HS, nhận xét cũng không chú thích thì báo lỗi (đã ghi đủ tên là được)
   const vNames=r=>{const s=String(r.vangRaw??'');const i=s.search(/[–:-]\s*\D/);const tail=s.replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'');
@@ -898,7 +908,7 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
 /* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
-const BAN='19/12/2026 – 12:41'; // đổi mỗi lần sửa trang
+const BAN='19/12/2026 – 12:49'; // đổi mỗi lần sửa trang
 $('banTrang').textContent='Bản cập nhật: '+BAN;
 let luotXem=0;
 async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
