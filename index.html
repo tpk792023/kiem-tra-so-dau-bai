@@ -608,7 +608,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
       else if(c>p+1&&p>0){
         if(c-p>3&&sau===p+1){bao(r,'err',saiSo(p+1));continue} // nhảy vọt rồi tiết sau lại đúng thứ tự: chỉ tiết này ghi sai số
         const sot=[];for(let x=p+1;x<c;x++)if(!daGhi.has(khoaPm(r)+'|'+x))sot.push(x);
-        if(sot.length)bao(r,'err',`Bỏ sót tiết PPCT ${sot.length===1?sot[0]:sot[sot.length-1]-sot[0]+1===sot.length?sot[0]+'–'+sot[sot.length-1]:sot.join(', ')} môn ${r.mon} (trước là tiết ${p}, sau là tiết ${c})`);t=r}
+        if(sot.length)bao(r,'err',`Ghi sai tiết PPCT môn ${r.mon}: ${luc(t)} đã ghi tiết ${p}, ${luc(r)} ghi tiết ${c} — bỏ sót tiết PPCT ${sot.length===1?sot[0]:sot[sot.length-1]-sot[0]+1===sot.length?sot[0]+'–'+sot[sot.length-1]:sot.join(', ')} (ghi sai số, hoặc tiết ${sot[0]} chưa ghi sổ)`);t=r}
       else if(c<p){
         if(p-c>3){bao(r,'err',saiSo(p+1));if(sau===c+1)t=r;else if(sau===p+2)t=Object.assign({},r,{ppct:p+1})} // lùi xa: ghi sai số; các tiết sau vẫn so với số đúng
         else bao(r,'warn',`Tiết PPCT ${c} ghi sau tiết ${p} — kiểm tra lại thứ tự`)} // lùi ít: có thể dạy bù
@@ -908,7 +908,7 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
 /* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
-const BAN='19/12/2026 – 12:49'; // đổi mỗi lần sửa trang
+const BAN='19/12/2026 – 13:02'; // đổi mỗi lần sửa trang
 $('banTrang').textContent='Bản cập nhật: '+BAN;
 let luotXem=0;
 async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
