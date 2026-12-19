@@ -604,7 +604,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
         if(sot.length)add(arr[i],'tiet','err',`Bỏ sót tiết PPCT ${sot.length===1?sot[0]:sot[sot.length-1]-sot[0]+1===sot.length?sot[0]+'–'+sot[sot.length-1]:sot.join(', ')} môn ${arr[i].mon} (trước là tiết ${p}, sau là tiết ${c})`)}
       else if(c<p)add(arr[i],'tiet','warn',`Tiết PPCT ${c} ghi sau tiết ${p} — kiểm tra lại thứ tự`)}});
   // vắng khác các tiết khác trong ngày
-  // so với tiết liền trước trong cùng buổi: tăng số vắng mà nhận xét không chú thích (xin về, tên HS…) thì báo lỗi
+  // so với tiết liền trước trong cùng buổi: tăng số vắng mà không ghi tên HS, nhận xét cũng không chú thích thì báo lỗi (đã ghi đủ tên là được)
   const vNames=r=>{const s=String(r.vangRaw??'');const i=s.search(/[–:-]\s*\D/);const tail=s.replace(/^\s*v[ắa]ng\s*:?\s*\d+\s*[–-]?/i,'');
     return tail.split(/[,;\n]/).map(x=>x.replace(/\(\s*[PK]\s*\)/gi,'').trim()).filter(x=>x&&!/^\d+$/.test(x))};
   const NOTE=/\b(xin (ve|phep|nghi)|ve som|ra ve|cho ve|phu huynh|ruoc|don ve|benh|om|bi dau|dau bung|dau dau|sot|met|y te|kham|di (thi|tap|hop|kham)|doi tuyen|tap huan|bo tiet|bo ve|tron tiet|nghi|di ve|ve nha|ra ngoai|xuong (y te|phong)|boi duong|hsg|hoc sinh gioi|van nghe|the thao|hoi thi|hoi khoe|cong tac|tham gia|tai nan|nhap vien|cap cuu|tiem|chich|cam|bi ho|ho sot|dau (rang|mat|chan|tay|bung|dau)|choang|xiu|ngat|di tre|vao tre|vao lop tre|tre|muon|vang mat|co mat|da den|den lop)\b/;
@@ -621,7 +621,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
       const ten=n=>{const w=norm(n).split(' ');return [w.slice(-1)[0],w.slice(-2).join(' ')]};
       const coTen=moi.length&&moi.every(n=>ten(n).some(t=>t&&(' '+nx+' ').includes(' '+t+' ')));
       const chuThich=NOTE.test(nx)||coTen;
-      if(r.tot>p.tot){if(!chuThich)add(r,'vang','err',`Tiết ${p.tiet} vắng ${p.tot}, tiết ${r.tiet} vắng ${r.tot}${moi.length?' (thêm: '+moi.join(', ')+')':''} nhưng nhận xét không chú thích lý do`)}
+      if(r.tot>p.tot){if(!chuThich&&vNames(r).length<r.tot)add(r,'vang','err',`Tiết ${p.tiet} vắng ${p.tot}, tiết ${r.tiet} vắng ${r.tot}${moi.length?' (thêm: '+moi.join(', ')+')':''} nhưng nhận xét không chú thích lý do`)}
       else{// số vắng giảm: nhận xét có ghi HS đã vào lớp (hoặc tên HS vào lại) thì thôi
         const now=new Set(vNames(r).map(norm));const vao=vNames(p).filter(n=>!now.has(norm(n)));
         const coTenVao=vao.length&&vao.every(n=>ten(n).some(t=>t&&(' '+nx+' ').includes(' '+t+' ')));
@@ -898,7 +898,7 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
 /* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
-const BAN='19/12/2026 – 12:40 (b)'; // đổi mỗi lần sửa trang
+const BAN='19/12/2026 – 12:41'; // đổi mỗi lần sửa trang
 $('banTrang').textContent='Bản cập nhật: '+BAN;
 let luotXem=0;
 async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
