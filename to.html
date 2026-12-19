@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sổ đầu bài tổ KHTN – Tin học – Công nghệ</title>
+<!-- Trang riêng của tổ. Mở phần mềm toàn trường (index.html) trong khung, không sửa file đó:
+     quy tắc kiểm tra luôn giống bản toàn trường; ở đây chỉ lọc giáo viên của tổ và gửi lên trang tổ. -->
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:16px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:#1d2b45;background:#f6f8fc;color-scheme:light}
+header{background:#22693f;color:#fff;padding:12px 18px}
+h1{font-size:20px;margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,input,textarea{font:inherit;border:1px solid #c9d2e3;border-radius:6px;padding:8px 12px;min-height:40px;color:#1d2b45;background:#fff}
+button{cursor:pointer}button:disabled{opacity:.6;cursor:wait}
+button.pri{background:#ffd966;border-color:#ffd966;font-weight:600}
+:focus-visible{outline:3px solid #f0a818;outline-offset:1px}
+#msg{margin-top:8px;min-height:23px}
+#cd,#dan{background:#fff;border-bottom:1px solid #c9d2e3;padding:12px 18px}
+label{display:block;font-size:14px;font-weight:600;flex:1;min-width:230px}
+label input,label textarea{display:block;width:100%;margin-top:4px;font-weight:400}
+iframe{flex:1;border:0;width:100%;min-height:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Sổ đầu bài tổ KHTN – Tin học – Công nghệ</h1>
+<div class="row"><button class="pri" id="bDan">1. Dán sổ đã chép từ vnEdu</button><button class="pri" id="bGui">2. Gửi lên trang tổ</button><button id="bXem">Mở trang tổ</button><button id="bCd" aria-expanded="false">Cài đặt</button></div>
+<div id="msg" role="status">Trên vnEdu, bấm nút Lấy sổ như mọi khi, rồi bấm “Chép để dán”. Sau đó quay lại đây bấm nút 1.</div></header>
+<div id="cd" hidden><div class="row" style="align-items:flex-start"><label>Link trang tổ (kết thúc bằng /exec)<input id="link" autocomplete="off"></label><label>Mã quản trị<input id="ma" type="password" autocomplete="off"></label></div>
+<label style="margin-top:10px">Giáo viên trong tổ, mỗi dòng một người, đúng như trên vnEdu<textarea id="to" rows="6"></textarea></label>
+<button id="bLuu" style="margin-top:10px">Lưu cài đặt</button></div>
+<div id="dan" hidden><label>Bấm vào ô này rồi nhấn Ctrl+V<textarea id="oDan" rows="3"></textarea></label></div>
+<iframe id="kt" title="Phần mềm kiểm tra sổ đầu bài"></iframe>
+<script>
+"use strict";
+const $=i=>document.getElementById(i),msg=t=>{$("msg").textContent=t};
+const TO=["Tống Phước Khải","Phạm Thị Kim Tho","Nguyễn Thị Huỳnh Như","Nguyễn Văn Khắng","Tống Thị Trà Giang","Võ Văn Mộng","Lê Thị Thúy An","Trần Văn Tú","Huỳnh Thị Ngọc Mai","Đỗ Thị Kim Thoa","Trần Huy Quốc Phong","Nguyễn Thị Diệp","Nguyễn Thị Lon","Trần Thị Tuyết Loan"];
+let CD={link:"",ma:"",to:TO};try{CD=Object.assign(CD,JSON.parse(localStorage.getItem("ksdbto_cd")||"{}"))}catch(e){}
+const chuan=s=>String(s||"").normalize("NFC").toLowerCase().replace(/\s+/g," ").trim();
+// đúng họ tên, hoặc tên gọi tắt (1–2 chữ) trùng phần cuối họ tên: vẫn hiện để thầy xem, trang tổ sẽ không nhận tên tắt
+const trongTo=g=>{const x=chuan(g);return!!x&&CD.to.some(t=>{const y=chuan(t);return x===y||(x.split(" ").length<3&&(" "+y).endsWith(" "+x))})};
+let W=null,LAY=0;
+// khung đang tải lại (phần mềm gốc tự cập nhật) thì bộ lọc của tổ chưa gắn, chưa cho thao tác
+const san=()=>!!(W&&W.__trongTo);
+
+$("kt").onload=()=>{W=null;const w=$("kt").contentWindow;
+ try{if(typeof w.showResult!=="function"||typeof w.loadTsv!=="function"||typeof w.buildRecords!=="function"||!Array.isArray(w.eval("ISSUES")))throw 0}
+ catch(e){msg("Phần mềm toàn trường không mở được hoặc đã thay đổi cấu trúc. Nhờ em sửa lại trang này.");return}
+ w.__trongTo=trongTo;
+ const st=w.document.createElement("style");st.textContent="header,.vn-steps,#bmNote,#ktAn{display:none!important}";w.document.head.append(st);
+ const c=w.document.getElementById("bmCode")?.closest("details");if(c)c.hidden=true;
+ w.document.querySelector('a[href="xep-hang.html"]')?.parentElement.remove();
+ const goc=w.showResult;
+ w.showResult=function(){w.eval("ISSUES=ISSUES.filter(i=>__trongTo(i.gv));CN_BANG=CN_BANG.filter(x=>__trongTo(x.gv));STATS.gv=Object.fromEntries(Object.entries(STATS.gv).filter(([g])=>__trongTo(g)))");return goc.apply(this,arguments)};
+ W=w;
+ if(w.eval("TABLES.length&&!document.getElementById('result').hidden"))w.runCheck()};
+$("kt").src="index.html";
+
+function nap(t){if(!san())return msg("Phần mềm đang mở, Thầy đợi một chút rồi bấm lại.");
+ if(!/Tiết PPCT/.test(t))return false;
+ W.eval("TABLES=[];KYSO=[]");LAY=Date.now();W.loadTsv(t);$("dan").hidden=true;$("oDan").value="";
+ msg(`Đã kiểm tra xong: tổ có ${W.eval("ISSUES.length")} mục. Thầy xem lại bên dưới, điền hạn sửa, rồi bấm nút 2.`);return true}
+$("bDan").onclick=async()=>{let t="";try{t=await navigator.clipboard.readText()}catch(e){}
+ if(t&&nap(t)!==false)return;$("dan").hidden=false;$("oDan").focus();
+ msg(t?"Bộ nhớ tạm chưa có sổ đầu bài. Thầy bấm “Chép để dán” trên vnEdu trước, rồi dán vào ô bên dưới.":"Trình duyệt không cho đọc bộ nhớ tạm. Thầy dán vào ô bên dưới bằng Ctrl+V.")};
+$("oDan").addEventListener("paste",e=>{const t=e.clipboardData.getData("text");if(nap(t)===false){msg("Nội dung vừa dán không phải sổ đầu bài từ vnEdu.")}e.preventDefault()});
+
+const moCd=v=>{$("cd").hidden=!v;$("bCd").setAttribute("aria-expanded",v);if(v){$("link").value=CD.link;$("ma").value=CD.ma;$("to").value=CD.to.join("\n")}};
+$("bCd").onclick=()=>moCd($("cd").hidden);
+const dungLink=l=>/^https:\/\/script\.google\.com\/\S+\/exec$/.test(l);
+$("bLuu").onclick=()=>{const o={link:$("link").value.trim(),ma:$("ma").value.trim(),to:$("to").value.split("\n").map(x=>x.trim()).filter(Boolean)};
+ if(!dungLink(o.link))return msg("Link trang tổ phải bắt đầu bằng https://script.google.com và kết thúc bằng /exec.");if(!o.ma||!o.to.length)return msg("Thầy điền mã quản trị và danh sách giáo viên.");
+ CD=o;try{localStorage.setItem("ksdbto_cd",JSON.stringify(o));msg("Đã lưu cài đặt.")}catch(e){msg("Trình duyệt không cho lưu, cài đặt chỉ dùng được trong lần mở này.")}
+ moCd(false);if(san()&&W.eval("TABLES.length"))W.runCheck()};
+$("bXem").onclick=()=>{if(dungLink(CD.link))open(CD.link,"_blank","noopener");else{moCd(true);msg("Thầy dán link trang tổ trước.")}};
+
+$("bGui").onclick=async()=>{if(!dungLink(CD.link)||!CD.ma){moCd(true);return msg("Lần đầu, Thầy điền link trang tổ và mã quản trị rồi bấm Lưu cài đặt.")}
+ if(!san()||!W.eval("TABLES.length")||W.document.getElementById("result").hidden)return msg("Chưa có sổ để gửi. Thầy bấm nút 1 trước.");
+ W.runCheck();
+ const recs=W.buildRecords().recs,nhan=W.eval("tuanLb"),pham=[...new Set(recs.filter(r=>!r.ref&&r.wk).map(r=>r.lop+"|"+nhan(r.wk)))];
+ if(!pham.length)return msg("Sổ đang nạp không có số tuần nên chưa gửi được.");
+ // loại lỗi lần này không kiểm được thì trang tổ giữ nguyên, không coi là đã hết lỗi
+ const chuaXet=[];if(!W.eval("KYSO.length"))chuaXet.push("kyso");if(!W.eval("TKBS.length")&&!recs.some(r=>r.ref))chuaXet.push("tiet");if(!W.eval("S.spell"))chuaXet.push("ct");
+ const v=i=>W.document.getElementById(i)?.value.trim()||"";
+ const rows=W.eval("ISSUES").map(i=>({lop:i.lop,tuan:i.tuan,ngay:i.ngay,tiet:String(i.tiet),mon:i.mon,gv:i.gv,loai:i.type==="phe"&&/chưa ký số/i.test(i.msg)?"kyso":i.type,lv:i.lv,msg:i.msg}));
+ $("bGui").disabled=true;msg("Đang gửi…");
+ try{const r=await(await fetch(CD.link,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({ma:CD.ma,pham,chuaXet,laySo:LAY,rows,nguoi:v("wNguoi"),han:v("wHan")})})).json();
+  if(!r.ok)return msg("Chưa gửi được: "+(r.msg||"lỗi không rõ"));
+  const kr=Object.entries(r.khongRo||{}).map(([k,n])=>`${k} (${n})`).join(", ");
+  msg(`Đã gửi lên trang tổ: ${r.them} mục mới, ${r.con} mục vẫn còn, ${r.het} mục không còn báo.`+(kr?` Không gửi vì tên giáo viên ghi tắt, chưa rõ là ai: ${kr}.`:""))}
+ catch(e){msg("Chưa gửi được. Thầy kiểm tra mạng và link trang tổ, rồi bấm gửi lại.")}
+ finally{$("bGui").disabled=false}};
+</script>
+</body>
+</html>
