@@ -449,6 +449,8 @@ let ISSUES=[],STATS={};
 // tiết sinh hoạt lớp: GV ghi tên bài tự do (sơ kết tuần, kiểm điểm…), không so tên bài
 const isSinhHoat=m=>/\b(sinh hoat|shcn|shl)\b/.test(norm(m));
 const isNgoaiPpct=t=>/\b(cung co|bo sung)\b.*\bkien thuc\b|\bmore exercises?\b|\bbai tap bo sung\b/.test(norm(t));
+// tiết ôn tập: có môn không ghi số tiết PPCT, để trống là đúng
+const laOnTap=t=>/\bon (tap|luyen)\b/.test(canonTen(t||''))||/^\s*(ôn|on)\s*$/i.test(t||'');
 const tuanLb=w=>w?String(w).replace(/^tuần/,'Tuần'):'';
 const TYPES={tiet:'Thiếu tiết',tenbai:'Tên bài',nx:'Nhận xét',ct:'Chính tả',phe:'Phê sổ / ký',vang:'HS vắng',diem:'Điểm / xếp loại'};
 function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp sổ đầu bài trước nhé.');return}
@@ -465,7 +467,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
     if(r.empty){if(S.empty)add(r,'tiet','err','Tiết trống: chưa ghi môn và tên bài');continue}
     // tên bài
     if(!r.ten)add(r,'tenbai','err','Chưa ghi tên bài dạy');
-    if(r.hasPpct&&r.ppct==null&&r.mon)add(r,'tenbai','warn','Chưa ghi số tiết PPCT');
+    if(r.hasPpct&&r.ppct==null&&r.mon&&!laOnTap(r.ten))add(r,'tenbai','warn','Chưa ghi số tiết PPCT');
     // tiết củng cố / bổ sung kiến thức (ngoài PPCT) thì tiết PPCT phải ghi 0
     const ngoai=isNgoaiPpct(r.ten);
     if(r.ppct===0&&!ngoai)add(r,'tenbai','err','Tiết PPCT ghi số 0 (chỉ tiết củng cố/bổ sung kiến thức, More Exercises mới ghi 0)');
@@ -513,7 +515,7 @@ function runCheck(){readSettingsUI();if(!TABLES.length){alert('Thầy cô nạp 
   const daGhi=new Set();ALL.forEach(r=>{if(!r.empty&&r.ppct&&r.mon){daGhi.add(khoaPm(r)+'|'+r.ppct);if(phanMon(r)===null)daGhi.add(khoaGoc(r)+'|?|'+r.ppct)}});
   const soThieu=(a,b)=>{const sot=[];for(let x=a.ppct+1;x<b.ppct;x++)if(!daGhi.has(khoaPm(b)+'|'+x)&&!daGhi.has(khoaGoc(b)+'|?|'+x))sot.push(x);if(!sot.length)return sot;
     const g=r=>r.day&&r.day.date?r.day.date.getTime():null,ta=g(a),tb=g(b);if(ta==null||tb==null)return sot;
-    const thay=ALL.filter(r=>!r.empty&&r.mon&&!r.ppct&&dayThay(r)&&khoaGoc(r)===khoaGoc(b)&&(phanMon(r)===null||khoaPm(r)===khoaPm(b))&&g(r)!=null&&g(r)>=ta&&g(r)<=tb).length;return sot.length<=thay?[]:sot};
+    const thay=ALL.filter(r=>!r.empty&&r.mon&&(!r.ppct&&dayThay(r)||r.ppct==null&&laOnTap(r.ten))&&khoaGoc(r)===khoaGoc(b)&&(phanMon(r)===null||khoaPm(r)===khoaPm(b))&&g(r)!=null&&g(r)>=ta&&g(r)<=tb).length;return sot.length<=thay?[]:sot};
   // GV chưa ghi sổ: ô có tiết ở sổ tuần trước (và ở TKB nếu có TKB cho tuần đó) mà tuần này trống, VÀ số tiết PPCT của môn đó bị nhảy
   const tkbMiss=new Set();
   {const wdOf=r=>{if(r.day&&r.day.date){const g=r.day.date.getDay();return g===0?8:g+1}const m=String(r.day&&r.day.label||'').match(/th[ứu]\s*(\d)/i);return m?+m[1]:(/cn|chu nhat/.test(norm(r.day&&r.day.label))?8:null)};
@@ -924,7 +926,7 @@ $('tkbFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
     const nLop=new Set(cells.map(c=>c.cn)).size;TKBS=TKBS.filter(t=>t.from!==from);TKBS.push({from,name:f.name,nLop,cells});store.set('tkbs',TKBS);renderTkb();
     alert(`Đã nạp TKB áp dụng từ tuần ${from}: ${nLop} lớp, ${cells.length} tiết.`);if(TABLES.length)runCheck()}catch(err){alert('Không đọc được file: '+err.message)}};
 /* ================= số bản của trang, tự báo khi đang mở bản cũ ================= */
-const BAN='19/12/2026 – 23:04'; // đổi mỗi lần sửa trang
+const BAN='22/12/2026 – 22:35'; // đổi mỗi lần sửa trang
 $('banTrang').textContent='Bản cập nhật: '+BAN;
 let luotXem=0;
 async function xemBanMoi(){if(location.protocol==='file:'||Date.now()-luotXem<60000)return;luotXem=Date.now();
